@@ -8,7 +8,6 @@ import { PENDING_SECTION_KEY, smoothScrollToId } from "@/lib/motion";
 const LINKS = [
   { href: "/work", label: "Case studies", match: (p) => p === "/work" || p.startsWith("/work/") },
   { href: "/#services", label: "Services" },
-  { href: "/#process", label: "Process" },
   { href: "/#about", label: "About" },
 ];
 

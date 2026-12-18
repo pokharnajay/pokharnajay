@@ -3,11 +3,7 @@ import "./home.css";
 import Hero from "@/components/site/home/Hero";
 import ToolStrip from "@/components/site/home/ToolStrip";
 import Services from "@/components/site/home/Services";
-import AgentDemo from "@/components/site/home/AgentDemo";
-import Automations from "@/components/site/home/Automations";
 import WorkSection from "@/components/site/home/WorkSection";
-import Process from "@/components/site/home/Process";
-import StackSphere from "@/components/site/home/StackSphere";
 import About from "@/components/site/home/About";
 import Contact from "@/components/site/home/Contact";
 import HomeEffects from "@/components/site/home/HomeEffects";
@@ -38,11 +34,7 @@ export default function HomePage() {
         <Hero />
         <ToolStrip />
         <Services />
-        <AgentDemo />
-        <Automations />
         <WorkSection studies={getCaseStudies()} />
-        <Process />
-        <StackSphere />
         <About />
         <Contact />
       </main>

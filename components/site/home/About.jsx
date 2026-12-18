@@ -13,7 +13,7 @@ export default function About() {
             alt="Jay Pokharna in a black hoodie at his desk, with monitors showing dashboards behind him"
             width={960}
             height={1200}
-            sizes="(max-width: 860px) 70vw, 420px"
+            sizes="(max-width: 860px) 70vw, 340px"
             // Fetch with the page (low priority) so it's ready before you scroll here.
             loading="eager"
             fetchPriority="low"
@@ -23,17 +23,9 @@ export default function About() {
         <div className="about-copy">
           <h2 className="h-section" id="about-title">Hi, I&rsquo;m Jay.</h2>
           <p className="lead">
-            I&rsquo;m an AI engineer at {site.employer.name}, based in {site.location.city}. Most of my work sits where LLMs meet operations: an agent that needs a CRM, a document pipeline that needs a human check, a workflow that has to stop failing at 2am.
+            AI engineer at {site.employer.name}, based in {site.location.city}. I&rsquo;ve contributed to 3,000+ automations across 70+ clients, and I care most about error handling, logging and documentation.
           </p>
-          <p>
-            I&rsquo;ve contributed to 3,000+ automations across 70+ clients, and I care most about the unglamorous parts: error handling, logging, and documentation for whoever inherits the system. Lately that means teaching models to show their work: quotes before scores, confidence before writes, and a person in the loop when it matters.
-          </p>
-          <dl className="about-facts">
-            <div><dt>Based in</dt><dd>{site.location.long}</dd></div>
-            <div><dt>Works with</dt><dd>Teams in the US, UK and Europe, async-first</dd></div>
-            <div><dt>Currently</dt><dd>AI engineer at {site.employer.name}</dd></div>
-            <div><dt>Languages</dt><dd>English, Hindi, Marathi</dd></div>
-          </dl>
+          <p>I work async-first with teams in the US, UK and Europe.</p>
         </div>
       </div>
     </section>
