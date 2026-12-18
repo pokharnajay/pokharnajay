@@ -1,15 +1,10 @@
 import type { Metadata } from "next";
 import "./home.css";
-import Hero from "@/components/site/home/Hero";
-import ToolStrip from "@/components/site/home/ToolStrip";
-import Services from "@/components/site/home/Services";
-import WorkSection from "@/components/site/home/WorkSection";
-import About from "@/components/site/home/About";
-import Contact from "@/components/site/home/Contact";
+import Console from "@/components/site/home/Console";
 import HomeEffects from "@/components/site/home/HomeEffects";
 import { JsonLd, PERSON_ID, WEBSITE_ID, personSchema, websiteSchema } from "@/lib/jsonld";
 import { SITE_URL, site } from "@/lib/site";
-import { getCaseStudies } from "@/lib/work";
+import { CATEGORIES, getCaseStudies } from "@/lib/work";
 
 export const metadata: Metadata = {
   title: { absolute: site.title },
@@ -27,16 +22,19 @@ export default function HomePage() {
     mainEntity: { "@id": PERSON_ID },
     inLanguage: "en",
   };
+  const studies = getCaseStudies().map((c) => ({
+    slug: c.slug,
+    title: c.title,
+    summary: c.summary,
+    categoryLabel: CATEGORIES[c.category],
+    metrics: c.metrics,
+    diagram: c.diagram,
+  }));
   return (
     <>
       <JsonLd data={[profilePage, personSchema(), websiteSchema()]} />
       <main id="main">
-        <Hero />
-        <ToolStrip />
-        <Services />
-        <WorkSection studies={getCaseStudies()} />
-        <About />
-        <Contact />
+        <Console studies={studies} />
       </main>
       <HomeEffects />
     </>
