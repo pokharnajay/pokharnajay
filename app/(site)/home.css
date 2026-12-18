@@ -26,6 +26,11 @@
 
 @media (max-width: 900px) {
   .studio { grid-template-columns: minmax(0, 1fr); min-height: 0; padding-top: 32px; }
-  .s-stage { min-height: 0; height: min(92vw, 520px); }
+  /* On phones the desk sits right under the intro, not below the lists. */
+  .studio { gap: 0; }
+  .s-copy { display: contents; }
+  .s-stage { order: 1; min-height: 0; height: min(92vw, 520px); }
+  .s-actions { order: 2; margin-top: 8px; }
+  .s-builds-title, .s-builds { order: 3; }
 }
 @media (max-width: 420px) { .s-actions .btn { flex: 1; } }
