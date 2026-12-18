@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createHead } from "./devHead";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 /* A stylised developer at a desk, built from primitives (no model download).
@@ -6,9 +7,9 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
    coffee steams, and dragging turns the whole scene. */
 
 const C = {
-  skin: 0xc4875f, hair: 0x14110f, hoodie: 0x18201c, hoodieDark: 0x0f1612,
+  skin: 0xbe8662, hoodie: 0x18201c, hoodieDark: 0x0f1612,
   ink: 0x0d1b14, green: 0x12b76a, jade: 0x087443, wash: 0xdcefe4,
-  white: 0xf6f8f7, metal: 0x2a3630, coffee: 0x4a2b18, lip: 0x9a5a4a,
+  white: 0xf6f8f7, metal: 0x2a3630, coffee: 0x4a2b18,
 };
 
 export function createDevScene(host) {
@@ -68,7 +69,7 @@ export function createDevScene(host) {
   const profile = [[0, 0.9], [0.5, 0.9], [0.52, 1.25], [0.56, 1.65], [0.6, 1.88], [0.5, 2.06], [0.22, 2.16], [0, 2.17]];
   const torso = add(person, new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 40), C.hoodie);
   torso.scale.z = 0.68;
-  add(person, cyl(0.15, 0.17, 0.3), C.skin, 0, 2.24, 0.02);
+  add(person, cyl(0.145, 0.165, 0.38), 0xbe8662, 0, 2.28, 0.02);
   const collar = add(person, new THREE.TorusGeometry(0.22, 0.085, 16, 40), C.hoodieDark, 0, 2.14, 0);
   collar.rotation.x = Math.PI / 2 - 0.22;
   const hood = add(person, ball(0.36), C.hoodieDark, 0, 2.02, -0.25);
@@ -97,83 +98,13 @@ export function createDevScene(host) {
   }
 
   /* ----- head (pivots at the neck) ----- */
-  const head = new THREE.Group();
-  head.position.set(0, 2.3, 0.02);
+  const { head, eyes, openY } = createHead({ add, mat });
+  head.position.set(0, 2.29, 0.03);
   person.add(head);
-  const face = new THREE.Group();
-  face.position.y = 0.36;
-  head.add(face);
-  const skull = add(face, ball(0.42, 48), C.skin);
-  skull.scale.set(0.93, 1.06, 0.95);
-  for (const s of [-1, 1]) add(face, ball(0.09), C.skin, 0.39 * s, -0.02, -0.02).scale.set(0.55, 1, 0.8);
-
-  /* short sides, swept-up top */
-  const cap = add(face, new THREE.SphereGeometry(0.44, 48, 32, 0, Math.PI * 2, 0, Math.PI * 0.47), C.hair, 0, 0.02, -0.015);
-  cap.scale.set(0.945, 1.07, 0.975);
-  cap.rotation.x = -0.42;
-  const tuft = (x, y, z, sx, sy, sz, rx, rz) => {
-    const t = add(face, ball(0.14, 24), C.hair, x, y, z);
-    t.scale.set(sx, sy, sz);
-    t.rotation.set(rx, 0, rz);
-  };
-  tuft(-0.19, 0.4, 0.13, 1.0, 0.85, 1.3, -0.3, 0.35);
-  tuft(0, 0.47, 0.17, 1.15, 0.95, 1.35, -0.45, 0.1);
-  tuft(0.18, 0.43, 0.14, 1.05, 0.9, 1.3, -0.35, -0.3);
-  tuft(-0.08, 0.5, -0.02, 1.4, 0.75, 1.5, 0, 0.2);
-  tuft(0.14, 0.47, -0.08, 1.3, 0.75, 1.5, 0, -0.25);
-
-  /* face */
-  const eyes = [];
-  for (const s of [-1, 1]) {
-    const eye = add(face, ball(0.052, 20), 0xffffff, 0.145 * s, 0.035, 0.362);
-    eye.scale.set(1.15, 0.8, 0.6);
-    add(eye, ball(0.028, 16), C.ink, 0, 0, 0.042);
-    eyes.push(eye);
-    add(face, box(0.17, 0.038, 0.05, 0.018), C.hair, 0.15 * s, 0.155, 0.385).rotation.set(0, 0.22 * s, -0.08 * s);
-  }
-  add(face, capsule(0.04, 0.1), C.skin, 0, -0.045, 0.4).rotation.x = -0.32;
-  add(face, ball(0.052), C.skin, 0, -0.1, 0.41);
-  const lips = add(face, capsule(0.022, 0.09), C.lip, 0, -0.215, 0.376);
-  lips.rotation.z = Math.PI / 2;
-  for (const s of [-1, 1]) {
-    const half = add(face, capsule(0.024, 0.085), C.hair, 0.06 * s, -0.17, 0.397);
-    half.rotation.z = Math.PI / 2 - 0.28 * s;
-    add(face, box(0.035, 0.2, 0.09, 0.015), C.hair, 0.385 * s, -0.04, 0.07);
-  }
-  const beard = add(
-    face,
-    new THREE.SphereGeometry(0.428, 48, 24, -0.12, Math.PI + 0.24, Math.PI * 0.69, Math.PI * 0.31),
-    mat(C.hair, { side: THREE.DoubleSide })
-  );
-  beard.scale.set(0.935, 1.07, 0.96);
-  add(face, ball(0.06), C.hair, 0, -0.29, 0.345).scale.set(1.1, 0.8, 0.6);
-
-  /* black rectangular glasses */
-  const rrect = (p, w, h, r) => {
-    p.moveTo(-w / 2 + r, -h / 2);
-    p.lineTo(w / 2 - r, -h / 2);
-    p.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r);
-    p.lineTo(w / 2, h / 2 - r);
-    p.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
-    p.lineTo(-w / 2 + r, h / 2);
-    p.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r);
-    p.lineTo(-w / 2, -h / 2 + r);
-    p.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
-    return p;
-  };
-  const rim = rrect(new THREE.Shape(), 0.25, 0.165, 0.045);
-  rim.holes.push(rrect(new THREE.Path(), 0.205, 0.122, 0.03));
-  const rimGeo = new THREE.ExtrudeGeometry(rim, { depth: 0.022, bevelEnabled: false });
-  const frame = mat(C.ink, { roughness: 0.3 });
-  for (const s of [-1, 1]) {
-    add(face, rimGeo, frame, 0.152 * s, 0.03, 0.432).rotation.y = 0.12 * s;
-    limb(face, V(0.27 * s, 0.06, 0.425), V(0.4 * s, 0.05, 0.02), 0.011, frame);
-  }
-  add(face, box(0.07, 0.02, 0.02, 0.008), frame, 0, 0.06, 0.448);
 
   /* ----- desk, laptop, coffee, controller ----- */
-  add(world, box(3.9, 0.11, 1.15, 0.04), C.white, 0, 1.3, 0.98);
-  for (const x of [-1.8, 1.8]) add(world, box(0.1, 1.28, 0.95, 0.03), C.ink, x, 0.64, 0.98);
+  add(world, box(4.3, 0.11, 1.3, 0.04), C.white, 0, 1.3, 1.02);
+  for (const x of [-2, 2]) add(world, box(0.1, 1.28, 1.1, 0.03), C.ink, x, 0.64, 1.02);
   add(world, box(1.05, 0.04, 0.6, 0.02), C.metal, 0, 1.38, 0.82);
   const lid = new THREE.Group();
   lid.position.set(0, 1.39, 1.11);
@@ -183,7 +114,7 @@ export function createDevScene(host) {
   world.add(lid);
 
   const mug = new THREE.Group();
-  mug.position.set(1.22, 1.36, 0.95);
+  mug.position.set(0.82, 1.36, 1.38);
   add(mug, cyl(0.16, 0.14, 0.34), C.jade, 0, 0.17, 0);
   add(mug, cyl(0.138, 0.138, 0.01), C.coffee, 0, 0.342, 0);
   add(mug, new THREE.TorusGeometry(0.09, 0.028, 12, 28), C.jade, 0.17, 0.18, 0);
@@ -195,7 +126,7 @@ export function createDevScene(host) {
   });
 
   const pad = new THREE.Group();
-  pad.position.set(-1.25, 1.43, 1.02);
+  pad.position.set(-0.95, 1.43, 1.42);
   pad.rotation.y = 0.45;
   add(pad, box(0.46, 0.1, 0.24, 0.05), C.ink);
   for (const s of [-1, 1]) {
@@ -204,9 +135,7 @@ export function createDevScene(host) {
   }
   world.add(pad);
 
-  /* ----- monitors on a back shelf ----- */
-  add(world, box(4.3, 0.09, 0.55, 0.03), C.white, 0, 1.3, -1.25);
-  for (const x of [-1.95, 1.95]) add(world, box(0.09, 1.28, 0.4, 0.03), C.ink, x, 0.64, -1.25);
+  /* ----- two monitors on the same desk ----- */
   const screens = [-1, 1].map((s) => {
     const canvas = document.createElement("canvas");
     canvas.width = 512;
@@ -214,14 +143,14 @@ export function createDevScene(host) {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     const g = new THREE.Group();
-    g.position.set(1.42 * s, 2.3, -1.2);
-    g.rotation.y = -0.28 * s;
-    add(g, box(1.6, 1.04, 0.08, 0.035), C.ink);
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.94), new THREE.MeshBasicMaterial({ map: tex }));
-    plane.position.z = 0.045;
+    g.position.set(1.43 * s, 2.04, 0.78);
+    g.rotation.y = -0.3 * s;
+    add(g, box(1.3, 0.86, 0.07, 0.03), C.ink);
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.77), new THREE.MeshBasicMaterial({ map: tex }));
+    plane.position.z = 0.04;
     g.add(plane);
-    add(g, cyl(0.05, 0.05, 0.45), C.metal, 0, -0.7, -0.05);
-    add(g, box(0.5, 0.04, 0.28, 0.02), C.metal, 0, -0.94, 0);
+    add(g, cyl(0.045, 0.045, 0.3), C.metal, 0, -0.52, -0.05);
+    add(g, box(0.46, 0.04, 0.26, 0.02), C.metal, 0, -0.66, 0);
     world.add(g);
     return { ctx: canvas.getContext("2d"), tex };
   });
@@ -271,7 +200,7 @@ export function createDevScene(host) {
   sun.shadow.normalBias = 0.02;
   scene.add(sun);
   const glow = new THREE.PointLight(C.green, 6, 5);
-  glow.position.set(0, 2.6, -1);
+  glow.position.set(0, 2.6, -1.2);
   world.add(glow);
 
   /* ----- input ----- */
@@ -302,7 +231,7 @@ export function createDevScene(host) {
       head.rotation.x += (look.y * 0.22 - head.rotation.x) * 0.08;
       person.position.y = Math.sin(t * 1.6) * 0.008;
       hands.forEach((h, i) => (h.position.y = 1.45 + Math.max(0, Math.sin(t * 13 + i * Math.PI)) * 0.035));
-      const blink = t % 4.2 > 4.05 ? 0.1 : 0.8;
+      const blink = t % 4.2 > 4.05 ? 0.1 : openY;
       eyes.forEach((e) => (e.scale.y = blink));
     }
     steam.forEach((p, i) => {
