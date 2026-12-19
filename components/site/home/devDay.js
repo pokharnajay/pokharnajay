@@ -19,14 +19,15 @@ const PI = Math.PI;
 export const T = {
   ring: [0.07, 0.104],
   stop: [0.084, 0.117],
-  rise: [0.117, 0.205],
-  walk: [0.205, 0.355],
+  rise: [0.117, 0.218],
+  face: [0.218, 0.234],
+  walk: [0.234, 0.355],
   turn: [0.355, 0.375],
   sit: [0.375, 0.42],
   work: [0.42, 0.665],
   leave: [0.665, 0.7],
-  home: [0.7, 0.935],
-  lie: [0.935, 0.988],
+  home: [0.7, 0.927],
+  lie: [0.927, 0.988],
 };
 /* The platform turns him to the window, and that is where he stays. */
 const FACING = [0.425, 0.53];
@@ -43,56 +44,83 @@ const hands = {
   keys: (s) => [0.29 * s, 1.505, 0.535, -0.2 * s, -0.1, 1, 0.06 * s, -1, 0, 1, 0],
 };
 const down = (s) => [0.3 * s, 0, -1];
-const out = (s) => [1 * s, -0.6, -0.28];
 
+/* Hands are given from his chest, so one that rests on the bed or the duvet
+   has to be worked out from how far he leans. `at` is measured from the floor
+   under his hips, as feet are; then the way it points, the palm, and the rest
+   as in `hands`. */
+const fromChest = ({ lean, y: hips }, [x, y, z, dx, dy, dz, px, py, pz, k, curl]) => {
+  const cos = Math.cos(lean), sin = Math.sin(lean), dir = (u, v) => [u * cos + v * sin, v * cos - u * sin];
+  const [hy, hz] = dir(y - hips, z), [ay, az] = dir(dy, dz), [by, bz] = dir(py, pz);
+  return [x, hy + 0.98, hz, dx, ay, az, px, by, bz, k, curl];
+};
+const poleFrom = ({ lean }, [x, y, z]) => [x, y * Math.cos(lean) + z * Math.sin(lean), z * Math.cos(lean) - y * Math.sin(lean)];
+/* pressed into the mattress beside his hips, elbows out and back */
+const PROP = (s) => [0.54 * s, BED.top + 0.085, -0.3, 0.55 * s, -0.16, 0.8, 0, -1, 0, 1, 0.06];
+const PROP_ELBOW = (s) => [0.9 * s, 0.22, -0.65];
+
+/* On his back, arms over the duvet and hands folded on it. `edge` is where
+   the duvet's turned-down edge lies along the bed. */
 const ASLEEP = {
-  x: BED.x, y: 0.98, z: BED.z, yaw: PI / 2, lean: -1.5, stance: 0.2,
+  x: BED.x, y: 0.955, z: BED.z, yaw: PI / 2, lean: -1.53, stance: 0.2,
   hipTurn: 0, list: 0, twist: 0, roll: 0,
   feet: both((s) => [0.2 * s, 0.87, 1.565, -1.25, 0.25 * s]),
   knees: both((s) => [0.2 * s, 1, 0]),
-  hands: both((s) => [0.24 * s, 1.3, 0.31, -0.8 * s, 0, 0.1, 0, 0, -1, 0.6, 0.1]),
-  elbows: both((s) => [0.5 * s, -0.2, -1]),
-  head: [0.16, -0.62], lids: 1,
+  hands: both((s) => [0.2 * s, 1.24 - 0.03 * s, 0.395, -0.75 * s, 0.35, 0, 0, -0.1, -1, 1, 0.16]),
+  elbows: both((s) => [1 * s, -0.2, -0.55]),
+  head: [0.16, -0.62], lids: 1, edge: -0.6, specs: 0,
 };
+const AWAKE = { ...ASLEEP, lids: 0.3 };
 /* still lying down, an arm out to the alarm clock: above it, then on it */
 const REACH = {
-  ...ASLEEP, twist: -0.3, lids: 0.66,
-  hands: [[-0.87, 2.72, 0.74, -0.265, 0.16, -0.03, -0.295, -0.07, -0.953, 0.6, 0.1], ASLEEP.hands[1]],
+  ...ASLEEP, twist: -0.3, lids: 0.6,
+  hands: [[-0.842, 2.598, 0.6, -0.731, 0.679, 0.066, -0.295, -0.041, -0.955, 0.8, 0.12], ASLEEP.hands[1]],
   elbows: [[-0.4, -0.2, 0.9], ASLEEP.elbows[1]],
   head: [0.1, -0.85],
 };
-const SLAP = { ...REACH, hands: [[-0.944, 2.7, 0.5, -0.265, 0.16, -0.077, -0.295, -0.07, -0.953, 0.7, 0.1], ASLEEP.hands[1]] };
-/* sitting up in bed, one hand rubbing his eyes */
+const SLAP = { ...REACH, hands: [[-0.909, 2.589, 0.384, -0.73, 0.68, 0.07, -0.295, -0.041, -0.955, 0.9, 0.1], ASLEEP.hands[1]] };
+/* sitting up in bed, the duvet in his lap */
 const UP = {
-  ...ASLEEP, y: 0.94, lean: -0.16,
+  ...ASLEEP, y: 0.95, lean: -0.2,
   feet: both((s) => [0.2 * s, 0.87, 1.565, -1.1, 0.2 * s]),
-  hands: [[-0.5, 1.12, 0.3, 0, -0.5, 1, 0, -1, 0, 1, 0.1], [0.17, 2.52, 0.5, -0.5, 0.75, -0.1, 0, 0.1, -1, 0.9, 0.5]],
-  elbows: both((s) => [0.8 * s, -1, -0.1]),
-  head: [0.2, -0.3], lids: 1,
+  hands: both((s) => [0.2 * s, 1.36, 0.46, -0.3 * s, 0.1, 1, 0, -1, 0.1, 1, 0.3]),
+  elbows: both((s) => [0.8 * s, -1, -0.2]),
+  head: [0.12, -0.12], lids: 0, edge: 0.46,
 };
-const STRETCH = {
-  ...UP, lean: -0.24,
-  hands: both((s) => [0.74 * s, 2.98, 0.34, 0.1 * s, 1, 0, 0, 0, 1, 0, 0.7]),
-  elbows: both((s) => [1 * s, 0.1, -0.5]),
-  head: [-0.22, -0.5], lids: 0.8,
+/* both hands at his temples: the glasses are on */
+const SPECS = {
+  ...UP, lean: -0.1,
+  hands: both((s) => [0.27 * s, 2.13, 0.3, -0.2 * s, 1, -0.1, -s, 0, -0.1, 1, 0.3]),
+  elbows: both((s) => [0.8 * s, -1, 0.1]),
+  head: [0.08, 0], specs: 1,
+};
+/* takes hold of the duvet, and throws it down the bed */
+const onDuvet = (lean, y, z) => both((s) => fromChest({ lean, y: 0.95 }, [0.24 * s, y, z, -0.1 * s, -0.25, 1, 0, -1, -0.2, 1, 0.75]));
+const GRAB = { ...SPECS, lean: 0.02, hands: onDuvet(0.02, 1.3, 0.4), elbows: UP.elbows, head: [0.28, 0] };
+const THROW = { ...GRAB, lean: 0.3, hands: onDuvet(0.3, 1.3, 0.98), head: [0.02, 0], edge: 1.36 };
+/* knees up and feet flat, out from under it */
+const DRAWN = {
+  ...SPECS, y: 0.94, lean: -0.16, edge: 1.36,
+  feet: both((s) => [0.19 * s, 0.85, 0.8, -0.12, 0.1 * s]),
+  knees: both((s) => [0.12 * s, 1, 0.1]),
+  hands: UP.hands, elbows: UP.elbows, head: [0.06, -0.2],
 };
 const SWING = {
-  ...UP, y: 0.93, z: BED.z + 0.275, yaw: PI * 0.24, lean: -0.1,
-  feet: both((s) => [0.2 * s, 0.9, 0.86, -0.5, 0.1 * s]),
+  ...DRAWN, y: 0.93, z: BED.z + 0.275, yaw: PI * 0.24, lean: -0.12,
+  feet: both((s) => [0.19 * s, 0.92, 0.88, -0.3, 0.1 * s]),
   knees: both((s) => [0.15 * s, 1, 0.5]),
-  hands: both((s) => [0.5 * s, 1.1, 0.12, 0.1 * s, -0.5, 1, 0, -1, 0, 0.8, 0.1]),
-  head: [0.1, 0], lids: 0.15,
+  head: [0.1, 0],
 };
 const EDGE = {
   ...SWING, y: 0.9, z: BED.z + 0.545, yaw: 0, lean: 0.12, stance: 0.2,
-  feet: both((s) => [0.24 * s, RIG.ankle, 0.74, 0, 0.1 * s]),
+  feet: both((s) => [0.19 * s, RIG.ankle, 0.74, 0, 0.12 * s]),
   knees: both((s) => [0.15 * s, 1, 1]),
   hands: both(hands.lap),
   elbows: both((s) => [0.9 * s, -0.5, -0.6]),
-  head: [0.08, 0], lids: 0,
+  head: [0.08, 0],
 };
 const STAND = {
-  ...EDGE, y: 1.73, z: BED.z + 1.325, lean: 0.02, stance: 0.17,
+  ...EDGE, y: 1.768, z: BED.z + 1.325, lean: 0.02, stance: 0.17,
   feet: both((s) => [0.19 * s, RIG.ankle, -0.04, 0, 0.12 * s]),
   knees: both((s) => [0.1 * s, 0.2, 1]),
   hands: both(hands.side),
@@ -137,18 +165,35 @@ const track = (keys, t) => {
 };
 const hump = (t, a, b) => Math.sin(part(t, a, b) * PI);
 
+/* hands go round his thighs on the way up or down, not through them */
+const clearLegs = (pose, k) => pose.hands.forEach((h, i) => {
+  h[0] += (i ? 0.15 : -0.15) * k;
+  h[2] += 0.05 * k;
+});
 /* the alarm: he feels for it, stops it, and takes the arm back */
-const snooze = (t) => track([[0, ASLEEP], [0.46, REACH], [0.6, SLAP], [0.7, SLAP], [1, ASLEEP]], t);
-/* out of bed, 0 asleep → 1 standing */
+const snooze = (t) => track([[0, ASLEEP], [0.46, REACH], [0.6, SLAP], [0.7, SLAP], [1, AWAKE]], t);
+/* his weight on his hands, however far up he is */
+const prop = (pose, k) => {
+  if (k <= 0) return;
+  pose.hands = mix(pose.hands, both((s) => fromChest(pose, PROP(s))), k);
+  pose.elbows = mix(pose.elbows, both((s) => poleFrom(pose, PROP_ELBOW(s))), k);
+};
+/* out of bed, 0 awake → 1 standing */
+export const SLIDES_ON = 0.9;
 const rise = (t) => {
-  const pose = track([[0, ASLEEP], [0.3, UP], [0.36, UP], [0.5, STRETCH], [0.58, STRETCH], [0.74, SWING], [0.85, EDGE], [1, STAND]], t);
-  pose.lean += 0.42 * hump(t, 0.85, 1); // lean in to stand up
+  const pose = track([[0, AWAKE], [0.28, UP], [0.4, SPECS], [0.46, SPECS], [0.53, GRAB], [0.61, THROW], [0.72, DRAWN], [0.81, SWING], [0.89, EDGE], [1, STAND]], t);
+  pose.head[0] += 0.3 * hump(t, 0, 0.26); // the head comes up first
+  if (t < 0.28) pose.edge = lerp(AWAKE.edge, UP.edge, ease(part(t, 0, 0.15))); // and the duvet is off his chest before he puts his hands down
+  prop(pose, ease(part(t, 0.03, 0.12)) * (1 - ease(part(t, 0.25, 0.33))) + ease(part(t, 0.62, 0.7)) * (1 - ease(part(t, 0.81, 0.88))));
+  pose.lean += 0.42 * hump(t, 0.89, 1); // lean in to stand up
+  clearLegs(pose, hump(t, 0.89, 1));
   return pose;
 };
 /* from standing with his back to the chair, 0, to typing, 1 */
 const sit = (t) => {
   const pose = track([[0, BY_CHAIR], [0.42, SEATED], [0.5, SEATED], [0.9, WORKING], [1, WORKING]], t);
   pose.lean += 0.5 * hump(t, 0, 0.42);
+  clearLegs(pose, hump(t, 0, 0.42));
   if (t > 0.42) Object.assign(pose, track([[0.42, REST], [0.62, REST], [0.8, OVER], [0.94, KEYS], [1, KEYS]], t));
   pose.feet.forEach((f, i) => (f[1] += 0.07 * hump(t, 0.5 + i * 0.06, 0.84 + i * 0.06)));
   return pose;
@@ -168,7 +213,7 @@ const bedLamp = (p) => ease(part(p, 0.82, 0.875)) * (1 - ease(part(p, 0.977, 0.9
 const floorLamp = (p) => ease(part(p, 0.72, 0.775)) * (1 - ease(part(p, 0.94, 0.97)));
 
 /* ----- what the clocks say ----- */
-const HOURS = [[0, 3], [0.015, 5.5], [0.068, 7], [0.104, 7.02], [0.205, 7.5], [0.42, 9], [0.665, 18.5], [0.7, 19], [0.935, 22.5], [0.988, 23], [1, 27]];
+const HOURS = [[0, 3], [0.015, 5.5], [0.068, 7], [0.104, 7.02], [0.218, 7.5], [0.42, 9], [0.665, 18.5], [0.7, 19], [0.927, 22.5], [0.988, 23], [1, 27]];
 const clock = (p) => {
   let i = 0;
   while (i < HOURS.length - 2 && p > HOURS[i + 1][0]) i++;
@@ -180,7 +225,7 @@ export function createDay({ loop, desk, lead, shots }) {
   /* both walks go to the right; the second passes in front of the desk and
      then of the bedside table */
   const toDesk = createWalk({
-    stand: STAND, from: 0,
+    stand: STAND,
     points: [[BED.x, STAND.z], [1.3, -0.36], [3.6, -0.2], [desk - 3.4, -0.34], [desk - 1.8, -0.74], [desk - aside, behind]],
   });
   const toBed = createWalk({
@@ -188,6 +233,7 @@ export function createDay({ loop, desk, lead, shots }) {
     points: [[desk + aside, -behind], [desk + 1.9, -behind - 0.04], [desk + 4, 0.5], [loop - 3.4, 0.36], [loop - 1.5, 0.3], [loop + BED.x, STAND.z]],
     look: (t) => -0.5 * hump(t, 0.5, 0.72) ** 0.7, // a glance out of the picture, at you
   });
+  const toWall = createTurn({ stand: STAND, x: BED.x, z: STAND.z, from: 0, to: toDesk.start });
   const toChair = createTurn({ stand: STAND, x: desk - aside, z: behind, from: toDesk.end, to: -PI / 2 });
   const toRoom = createTurn({ stand: STAND, x: loop + BED.x, z: STAND.z, from: toBed.end, to: 0 });
   const atDesk = (pose, turn) => { // from the desk's own directions to the room's
@@ -204,6 +250,7 @@ export function createDay({ loop, desk, lead, shots }) {
     let pose, up = 1, seat = 0;
     if (p < T.stop[1]) pose = snooze((up = 0) || at("stop"));
     else if (p < T.rise[1]) pose = rise((up = at("rise")));
+    else if (p < T.face[1]) pose = toWall(at("face"));
     else if (p < T.walk[1]) pose = toDesk.walk(at("walk"));
     else if (p < T.turn[1]) pose = toChair(at("turn"));
     else if (p < T.leave[1]) pose = atDesk(sit((seat = p < T.leave[0] ? at("sit") : 1 - at("leave"))), turn);
@@ -215,6 +262,7 @@ export function createDay({ loop, desk, lead, shots }) {
       else {
         pose = rise((up = 1 - (t - 0.2) / 0.8));
         pose.x += loop;
+        pose.lids = Math.max(pose.lids, ease(part(t, 0.93, 1)));
       }
     }
     return {
@@ -223,7 +271,7 @@ export function createDay({ loop, desk, lead, shots }) {
       ring: p > T.ring[0] && p < T.ring[1] ? 1 : 0,
       turn, // the platform under the desk: half a turn while he works
       /* the camera walks with him, but stands back at the bed */
-      cam: pose.x + lead * (1 - ease(part(p, 0.14, 0.3)) * (1 - ease(part(p, 0.805, 0.935)))),
+      cam: pose.x + lead * (1 - ease(part(p, 0.14, 0.3)) * (1 - ease(part(p, 0.805, T.home[1])))),
       chair: chairAt(seat, p),
       typing: ease(part(seat, 0.94, 1)),
       daylight: daylight(p),

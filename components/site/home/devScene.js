@@ -9,7 +9,7 @@ import { bake } from "./devBake";
 import { contacts, createMirror, filmic, floorMaterial, oakTexture, softShadows, surroundings } from "./devLight";
 import { pile } from "./devCloth";
 import { createRoom } from "./devRoom";
-import { BED, CLOCK, createDay, DESK_Z, T } from "./devDay";
+import { BED, CLOCK, createDay, DESK_Z, SLIDES_ON, T } from "./devDay";
 import { RIG } from "./devRig";
 import { FOV, lens, measure, nearest, wallTint } from "./devView";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -29,8 +29,6 @@ const C = {
 export function createDevScene(host, { track, days, words, onDay, figure }) {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
-  const finest = Math.min(window.devicePixelRatio, 1.5);
-  renderer.setPixelRatio(finest);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -41,7 +39,7 @@ export function createDevScene(host, { track, days, words, onDay, figure }) {
   filmic(renderer);
 
   const scene = new THREE.Scene();
-  const around = surroundings(renderer), oakTile = oakTexture(renderer, small ? 1024 : 2048), mirror = createMirror(!small);
+  const around = surroundings(renderer), oakTile = oakTexture(renderer, small ? 1024 : 2048), reflects = small ? 0 : 1, mirror = createMirror(reflects);
   scene.environment = around.texture;
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 80);
   const world = new THREE.Group();
@@ -509,20 +507,36 @@ export function createDevScene(host, { track, days, words, onDay, figure }) {
       spot.rotation.y = p.feet[i][4];
       spot.material.uniforms.power.value = now.up > 0.7 ? 1 - THREE.MathUtils.smoothstep(y, RIG.ankle, RIG.ankle + 0.4) : 0;
     });
-    wear(now.up > 0.86);
+    wear(now.up > SLIDES_ON);
     const { loop, desk } = rig.layout;
     bed.position.x = nearest(0, now.cam, loop);
     table.position.x = nearest(desk, now.cam, loop);
-    him.worn.visible = now.up > 0.33;
+    him.dressed(p.specs, p.hands);
     chair.position.z = now.chair.z;
     chair.rotation.y = now.chair.yaw;
-    const under = 1 - THREE.MathUtils.smoothstep(now.up, 0.6, 0.72);
-    cover({
-      edge: lerp(lerp(-0.62, 0.5, THREE.MathUtils.smoothstep(now.up, 0.02, 0.28)), 1.2, THREE.MathUtils.smoothstep(now.up, 0.56, 0.72)),
-      legs: under,
-      body: 1 - THREE.MathUtils.smoothstep(now.up, 0, 0.16),
-      breath: 0.012 * Math.sin(t * 1.5),
-    });
+    layDuvet(now, t);
+  }
+
+  /* The duvet covers his legs, and his body up to its edge; his arms lie on
+     top. Once he is on his feet only where he left it matters. */
+  function layDuvet({ pose: p, up }, t) {
+    const below = [], above = [];
+    if (up < 0.9) {
+      const cos = Math.cos(p.yaw), sin = Math.sin(p.yaw), j = him.joints();
+      const spot = ([x, y, z]) => [x * cos + z * sin + p.x - bed.position.x, y, z * cos - x * sin + p.z - BED.z];
+      const limb = (a, b, ra, rb) => [...spot(a), ...spot(b), ra, rb];
+      const breath = reduce ? 0 : 0.008 * Math.round(1.5 * Math.sin(t * 1.5) * 8) / 12;
+      const [shoulders, hips] = j.chest;
+      shoulders.forEach((high, i) => { // no higher up him than the duvet comes
+        const a = spot(hips[i]), b = spot(high), k = Math.max(0, Math.min(1, (p.edge - 0.12 - a[0]) / Math.min(-0.05, b[0] - a[0])));
+        below.push([...a, ...a.map((v, n) => v + (b[n] - v) * k), 0.235, 0.235 + breath * (1 - up * 4 > 0 ? 1 : 0)]);
+      });
+      for (const s of j.sides) {
+        below.push(limb(s.hip, s.knee, 0.27, 0.19), limb(s.knee, s.ankle, 0.185, 0.14), limb(s.ankle, s.toe, 0.14, 0.11));
+        above.push(limb(s.shoulder, s.elbow, 0.12, 0.115), limb(s.elbow, s.wrist, 0.115, 0.085), limb(s.wrist, s.tip, 0.06, 0.04));
+      }
+    }
+    cover({ edge: p.edge, below, above });
   }
 
   function light(now) {
@@ -593,9 +607,15 @@ export function createDevScene(host, { track, days, words, onDay, figure }) {
     renderer.render(scene, camera);
   }
 
+  /* as sharp as the screen, up to about nine million pixels */
+  let detail = 1;
+  const finest = () => Math.min(window.devicePixelRatio, 2, Math.sqrt(9e6 / (host.clientWidth * host.clientHeight)));
+  const strand = () => (0.55 * 2 * Math.tan((FOV * Math.PI) / 360)) / (host.clientHeight * renderer.getPixelRatio()); // half a pixel, for his hair
+
   const resize = () => {
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
+    renderer.setPixelRatio(finest() * detail);
     renderer.setSize(w, h);
     mirror.resize(w, h);
     camera.aspect = w / h;
@@ -603,7 +623,7 @@ export function createDevScene(host, { track, days, words, onDay, figure }) {
     day = createDay(rig.layout);
     bedside = day(T.rise[1] - 1e-4).pose;
     camera.updateProjectionMatrix();
-    him.pixel.value = (0.55 * 2 * Math.tan((FOV * Math.PI) / 360)) / (h * renderer.getPixelRatio());
+    him.pixel.value = strand();
     posed = -1;
     shown = progress();
     frameAt(last);
@@ -612,24 +632,40 @@ export function createDevScene(host, { track, days, words, onDay, figure }) {
   ro.observe(host);
   resize();
 
-  /* If this machine can't keep up while the page scrolls, draw fewer pixels,
-     then stop mirroring the room in the floor. It never goes back up, so the
-     picture doesn't flicker between the two. */
+  /* At rest the picture is as sharp as the screen. If this machine can't keep
+     up while the page scrolls, it draws fewer pixels until the page stops,
+     then also stops mirroring the room in the floor. After a while it tries
+     the better picture again, in case something else was keeping it busy. */
   const LADDER = [1, 0.78, 0.6, 0.46];
-  let rung = 0, slow = 0, seen = 0, spent = 0, ran = false;
+  let rung = 0, slow = 0, seen = 0, spent = 0, late = 0, ran = false, rested = 0, since = 0;
+  const sharpness = (moving) => {
+    const k = moving || rung === LADDER.length - 1 ? LADDER[rung] : 1;
+    if (k === detail) return;
+    detail = k;
+    renderer.setPixelRatio(finest() * detail);
+    him.pixel.value = strand();
+    host.dataset.detail = detail;
+  };
+  const step = (to) => {
+    rung = to;
+    seen = spent = late = 0;
+    since = performance.now();
+    oak.uniforms.shine.value = mirror.on = rung > 1 ? 0 : reflects;
+    if (mirror.on) mirror.resize(host.clientWidth, host.clientHeight);
+  };
   const pace = (ms, moving) => {
     if (moving && ran && ms < 1500) {
-      slow = seen ? slow * 0.94 + ms * 0.06 : ms;
+      slow = seen ? slow * 0.94 + ms * 0.06 : Math.min(ms, 30);
       spent += ms;
-      if (++seen > 5 && spent > 1000 && slow > 23 && rung < LADDER.length - 1) {
-        rung += 1;
-        seen = spent = 0;
-        renderer.setPixelRatio(finest * LADDER[rung]);
-        if (rung > 1) oak.uniforms.shine.value = mirror.on = 0;
-        host.dataset.detail = LADDER[rung];
-        resize();
+      if (++seen > 3 && spent > 600) {
+        late = slow > 60 ? 2 : slow > 22 ? late + 1 : 0; // a little slow, twice running: one hiccup is let go
+        if (late > 1 && rung < LADDER.length - 1) step(rung + 1);
+        else seen = spent = 0;
       }
     }
+    if (!moving && rung && performance.now() - since > 20000) step(rung - 1);
+    rested = moving ? 0 : rested + ms;
+    sharpness(rested < 120);
     ran = moving;
   };
 
@@ -642,9 +678,10 @@ export function createDevScene(host, { track, days, words, onDay, figure }) {
     let gap = want - shown;
     gap -= Math.round(gap); // the short way round midnight
     const moving = drag !== null || Math.abs(gap) > 0.00005;
+    const was = detail;
     pace(now - ticked, moving);
     ticked = now;
-    if (moving || now - drawn > 30) {
+    if (moving || detail !== was || now - drawn > 30) {
       shown = Math.abs(gap) < 0.00005 ? want : (shown + gap * (1 - Math.exp(-(now - before) / 110)) + 1) % 1;
       if (drag === null && moving) spin *= Math.exp(-(now - before) / 400); // scrolling squares it up again
       before = drawn = now;

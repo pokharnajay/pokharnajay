@@ -24,11 +24,11 @@ const CAPTIONS = [
   [0.045, "The sun’s up."],
   [0.07, "So is the alarm."],
   [0.104, "Five more minutes."],
-  [0.135, "Waking up."],
-  [0.205, "Off to the desk."],
+  [0.122, "Waking up."],
+  [0.215, "Off to the desk."],
   [0.4, "Building."],
   [0.67, "Done for the day."],
-  [0.9, "Back to bed."],
+  [0.893, "Back to bed."],
   [0.978, "Asleep. The agents aren’t."],
 ];
 

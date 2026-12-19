@@ -98,13 +98,19 @@ const occlude = (direct) => `#include <aomap_fragment>
   reflectedLight.directDiffuse *= mix(1.0, vColor.a, ${direct});
   reflectedLight.directSpecular *= vColor.a;`;
 
-function skinMaterial(shut) {
+function skinMaterial(shut, eye) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.52 });
   m.onBeforeCompile = (shader) => {
     shader.uniforms.lidsShut = shut;
+    shader.uniforms.eyeAt = { value: eye };
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec3 shut;\nuniform float lidsShut;")
-      .replace("#include <begin_vertex>", "vec3 transformed = position + shut * lidsShut;");
+      .replace("#include <common>", "#include <common>\nattribute vec3 shut;\nuniform float lidsShut;\nuniform vec3 eyeAt;")
+      /* a lid slides round the ball, so it never cuts through it half way */
+      .replace("#include <begin_vertex>", `vec3 transformed = position;
+       if (lidsShut > 0.0 && dot(shut, shut) > 0.0) {
+         vec3 ball = eyeAt * vec3(sign(position.x), 1.0, 1.0), open = position - ball, closed = open + shut;
+         transformed = ball + normalize(mix(open, closed, lidsShut)) * mix(length(open), length(closed), lidsShut);
+       }`);
     /* light soaks into skin and comes out redder round the edge of the shade */
     const soft = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
       "reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );",
@@ -121,7 +127,7 @@ function skinMaterial(shut) {
 }
 
 function clothMaterial() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, side: THREE.DoubleSide }); // the hoodie hangs open at the hem
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vRest;")
@@ -136,7 +142,8 @@ function clothMaterial() {
           vec4 a = fract(sin(h) * 43758.5453), b = fract(sin(h + 113.0) * 43758.5453), m = mix(a, b, f.z);
           return mix(mix(m.x, m.y, f.x), mix(m.z, m.w, f.x), f.y);
         }`)
-      .replace("#include <color_fragment>", `${LINEAR}
+      .replace("#include <color_fragment>", `if (!gl_FrontFacing && vRest.y > 1.45) discard; // only the hem shows its inside
+        ${LINEAR}
         float fuzz = grain(vRest * 95.0) * 0.6 + grain(vRest * 31.0) * 0.4;
         diffuseColor.rgb *= tone * (0.82 + 0.36 * fuzz);`)
       .replace("#include <aomap_fragment>", `${occlude("0.45")}
@@ -236,7 +243,7 @@ export function createFigure(data) {
     group.add(mesh);
     return mesh;
   };
-  dress("skin", skinMaterial(shut));
+  dress("skin", skinMaterial(shut, V(...data.eye.at)));
   dress("cloth", clothMaterial());
 
   const skull = V(...data.skull);
@@ -266,7 +273,9 @@ export function createFigure(data) {
   const glass = new THREE.Mesh(surface(data, data.parts.lens), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.07, roughness: 0.05, depthWrite: false, side: THREE.DoubleSide }));
   const pods = new THREE.Mesh(surface(data, data.parts.pods), new THREE.MeshStandardMaterial({ color: 0xf4f5f6, roughness: 0.22 }));
   acetate.castShadow = true;
-  worn.add(acetate, glass, pods);
+  const specs = new THREE.Group();
+  specs.add(acetate, glass);
+  worn.add(specs, pods);
 
   /* ----- the bind pose ----- */
   const J = data.joints, at = (name, s) => V(J[name][0] * s, J[name][1], J[name][2]);
@@ -417,14 +426,40 @@ export function createFigure(data) {
     finger.bones.forEach((out, j) => parent = hinge(out, parent, finger.joints[j], finger.axis, bends[j]));
   }));
 
+  /* where his joints are, from the floor under his hips */
+  const toeTip = sides.map((p) => p.toeAt.clone().add(V(0, 0, 0.16).applyQuaternion(Q().copy(p.straight).invert())));
+  const where = (bone, at) => v.copy(at).applyMatrix4(bone).toArray();
+  const joints = () => ({
+    chest: [1.62, 0.98].map((y) => [-0.19, 0, 0.19].map((x) => where(D[index.chest], a.set(x, y, 0)))),
+    sides: sides.map(({ arm, leg, wristAt, fingers, bone }, i) => ({
+      hip: where(bone.thigh, leg.p[0]), knee: where(bone.shin, leg.p[1]), ankle: where(bone.foot, leg.p[2]), toe: where(bone.toe, toeTip[i]),
+      elbow: where(bone.fore, arm.p[1]), shoulder: where(bone.upper, arm.p[0]), wrist: where(bone.hand, wristAt), tip: where(bone.hand, fingers[2].joints[2]),
+    })),
+  });
+
+  /* his glasses: 0 in his hands, 1 on; and the earbuds, which go in with them */
+  const bridge = V(0, data.eye.at[1], data.eye.at[2] + 0.05); // they turn about the bridge of his nose
+  const dressed = (on, hands) => {
+    specs.visible = on > 0.02;
+    pods.visible = on > 0.9;
+    const k = 1 - on, tip = (n) => hands.reduce((sum, h) => sum + h[n] + (0.31 * h[n + 3]) / Math.hypot(h[3], h[4], h[5]), 0) / 2; // where his fingers hold them
+    specs.rotation.x = 0.5 * k;
+    if (k > 0) specs.position.copy(bridge).applyEuler(specs.rotation).negate().add(bridge).add(v.set(0, tip(1) - 2.43, tip(2) - 0.27));
+    else specs.position.set(0, 0, 0);
+  };
+
   return {
-    group, sides, worn, pixel, apply, curl,
+    group, sides, pixel, apply, curl, joints, dressed,
     /* 0 open → 1 shut, and where he looks */
     eyes: (lids, x, y) => {
       shut.value = lids;
-      lashes.visible = lids < 0.6;
+      lashes.visible = lids < 0.75;
       closed.visible = !lashes.visible;
-      eyes.forEach((eye) => eye.rotation.set(y, x, 0, "YXZ"));
+      lashes.position.set(0, -0.95 * data.eye.r * lids, 0.5 * data.eye.r * Math.sin(Math.min(1, lids) * Math.PI) * 0.5);
+      eyes.forEach((eye) => {
+        eye.rotation.set(y, x, 0, "YXZ");
+        eye.scale.setScalar(1 - 0.1 * smoothstep(lids, 0.5, 1)); // clear of the lids once they cover it
+      });
     },
   };
 }

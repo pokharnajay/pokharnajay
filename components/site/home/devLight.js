@@ -10,7 +10,7 @@ export function softShadows(few) {
   const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
   if (chunk.includes("penumbra")) return;
   const from = chunk.indexOf("vec2 texelSize"), to = chunk.indexOf("#elif defined( SHADOWMAP_TYPE_PCF_SOFT )");
-  const search = few ? 8 : 14, taps = few ? 10 : 22;
+  const search = few ? 8 : 10, taps = few ? 10 : 16;
   THREE.ShaderChunk.shadowmap_pars_fragment = `${chunk.slice(0, from)}
     vec2 world = 1.0 / vec2(17.2, 10.6); // one unit of the room, in the shadow map
     float turn = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -22,7 +22,8 @@ export function softShadows(few) {
       float at = shadowCoord.z + dot(o, slope);
       if (d < at) { nearer += at - d; count += 1.0; }
     }
-    if (count > 0.5) {
+    if (count > ${search}.0 - 0.5) shadow = 0.0; // deep inside
+    else if (count > 0.5) {
       float penumbra = clamp(nearer / count * 23.0 * 0.13, 0.012, 0.3);
       turn *= smoothstep(0.03, 0.16, penumbra); // grain only where it is too soft to show steps
       float lit = 0.0;
@@ -38,6 +39,11 @@ export function softShadows(few) {
     vec3 sx = dFdx(shadowCoord.xyz), sy = dFdy(shadowCoord.xyz);
     float area = sx.x * sy.y - sx.y * sy.x;
     vec2 slope = abs(area) < 1e-12 ? vec2(0.0) : clamp(vec2(sy.y * sx.z - sx.y * sy.z, sx.x * sy.z - sy.x * sx.z) / area, -2.0, 2.0);`);
+  /* what faces away from the sun is dark already */
+  THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replaceAll(
+    "( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap",
+    "( directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > -0.35 ) ? getShadow( directionalShadowMap",
+  );
 }
 
 /* Highlights ease into white, as they do on film, instead of hitting it. */

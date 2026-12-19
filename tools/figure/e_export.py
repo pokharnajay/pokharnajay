@@ -34,6 +34,8 @@ def finish(W,P,kind,arm=None):
             k=.75*np.exp(-(np.linalg.norm(q-A(j),axis=1)/r)**2*.5); move(W,[f'{up}.{S}',f'{dn}.{S}'],f'{h}.{S}',k)
     if kind=='cloth': move(W,['head','neck'],'chest'); z=P[:,2]; k=step(.99,.90,z)*(np.abs(P[:,0])<.21)*(1-(arm if arm is not None else 0))*.85; move(W,['hips','spine'],'hem',k)
     if kind=='jeans': move(W,['spine','chest'],'hips')
+    if kind=='skin':  # the skull is rigid: all above the jaw's underside goes with the head, or a turn would slide the face off the eyes and beard
+        y,z=-P[:,1],P[:,2]; jaw=1.432+np.clip(.15-y,0,.2)*.42; k=step(-.022,.004,z-jaw)*(np.abs(P[:,0])<.14); rest=[b for b in BONES if b!='head']; move(W,rest,'head',k)
     W/=np.maximum(W.sum(1),1e-9)[:,None]; i=np.argsort(-W,1)[:,:4]; w=np.take_along_axis(W,i,1); w/=w.sum(1)[:,None]; w=np.round(w*255).astype(int); w[:,0]+=255-w.sum(1); return i.astype(np.uint8),w.astype(np.uint8)
 # every separate piece faces outward
 def outward(o):
@@ -112,6 +114,8 @@ for m in meshes[:2]:
             if h is not None: ao[k]+=1-h/.22*.6
     ao=1-ao/48; nt=np.zeros((len(P),1)); e=np.vstack([T[:,[0,1]],T[:,[1,2]],T[:,[2,0]]]); dg=np.bincount(e.ravel(),minlength=len(P)).astype(float)[:,None]; x=ao[:,None]
     for _ in range(2): y=np.zeros_like(x); np.add.at(y,e[:,0],x[e[:,1]]); np.add.at(y,e[:,1],x[e[:,0]]); x=.5*x+.5*y/np.maximum(dg,1)
+    if m['name']=='cloth':  # the seat of the jeans is only dark while the hoodie hangs over it
+        z=P[:,2]; seat=np.arange(len(P))>=len(P)-len(jeans.data.vertices); x[:,0]=np.where(seat,np.maximum(x[:,0],.84*step(.80,.86,z)),x[:,0])
     m['ao']=np.clip(x[:,0],0,1); print(m['name'],'ao',m['ao'].min().round(2),m['ao'].mean().round(2),round(time.time()-t),'s')
 # --- pack
 blob=bytearray(); head={'k':K,'bones':BONES,'parts':{}}

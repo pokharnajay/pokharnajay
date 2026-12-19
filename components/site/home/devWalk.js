@@ -70,7 +70,8 @@ const print = (stand, i, x, z, yaw, wide = 1, back = 0) => {
 };
 
 const SAMPLES = 160;
-export function createWalk({ stand, points, from, look = () => 0 }) {
+/* `from` is the way he faces before it, if that is not the way he is going. */
+export function createWalk({ stand, points, from: facingFirst, look = () => 0 }) {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
   const length = curve.getLength(), steps = Math.max(2, Math.round(length / STEP)), step = length / steps;
   const headings = Array.from({ length: SAMPLES + 1 }, (_, i) => {
@@ -81,6 +82,7 @@ export function createWalk({ stand, points, from, look = () => 0 }) {
     const x = clamp(s / length) * SAMPLES, i = Math.min(SAMPLES - 1, Math.floor(x));
     return lerp(headings[i], headings[i + 1], x - i);
   };
+  const from = facingFirst ?? headings[0];
   const beats = steps + 1; // the last one brings the feet together
   /* how far along the body is: it gathers speed over the first step, and
      sheds it over the last */
@@ -172,8 +174,9 @@ export function createWalk({ stand, points, from, look = () => 0 }) {
     });
     return pose;
   };
-  return { walk, end: heading(length) };
+  return { walk, start: from, end: heading(length) };
 }
+
 /* Turning on the spot: four short steps, each foot set down part of the way
    round, the body following. */
 export function createTurn({ stand, x, z, from, to }) {
