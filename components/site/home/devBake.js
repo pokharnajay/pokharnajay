@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /* Merges the still meshes under `group` into one mesh per material. Anything
-   marked userData.live (with all it holds) keeps moving on its own. */
-export function bake(group) {
+   marked userData.live (with all it holds) keeps moving on its own. `all`
+   rewrites lone meshes too, so every vertex is in the group's own space. */
+export function bake(group, all = false) {
   group.updateMatrixWorld(true);
   const inverse = group.matrixWorld.clone().invert();
   const batches = new Map(), matrix = new THREE.Matrix4();
@@ -20,7 +21,7 @@ export function bake(group) {
   visit(group);
 
   for (const meshes of batches.values()) {
-    if (meshes.length < 2) continue;
+    if (meshes.length < 2 && !all) continue;
     const parts = meshes.map((o) => {
       const source = o.geometry, geo = new THREE.BufferGeometry();
       const count = source.attributes.position.count;

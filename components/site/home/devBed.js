@@ -1,9 +1,10 @@
 import * as THREE from "three";
+import { createBedside } from "./devBedside";
 import { weave } from "./devBody";
 import { BED } from "./devDay";
 
 /* The bed, its duvet (a live surface that follows the body under it), and
-   the nightstand lamp. The head end is at -x. */
+   the table beside it. It stands along the wall, head end at -x. */
 
 const HALF = 0.885; // half the mattress width
 const FOOT = 2.14, TOP = BED.top;
@@ -12,7 +13,7 @@ const step = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 
-export function createBed({ add, mat, box, cyl }) {
+export function createBed({ add, mat, box, cyl, font }) {
   const bed = new THREE.Group();
   const fabric = mat(0x1f3d30, { roughness: 0.95, bumpMap: weave(6, false), bumpScale: 1.2 });
   const linen = mat(0xf1f4f1, { roughness: 0.9 });
@@ -39,21 +40,8 @@ export function createBed({ add, mat, box, cyl }) {
   pillow.computeVertexNormals();
   add(bed, pillow, linen, -1.62, TOP + 0.2, z).rotation.z = 0.1;
 
-  /* nightstand and lamp */
-  const stand = new THREE.Group();
-  stand.position.set(-2.5, 0, -1.72);
-  add(stand, box(0.42, 0.46, 0.42, 0.03), 0xf6f8f7, 0, 0.36, 0);
-  add(stand, box(0.34, 0.15, 0.012, 0.005), 0xe6ebe8, 0, 0.44, -0.212);
-  add(stand, new THREE.SphereGeometry(0.016, 12, 10), 0x9aa39e, 0, 0.44, -0.226);
-  for (const x of [-0.15, 0.15]) for (const w of [-0.15, 0.15]) add(stand, cyl(0.018, 0.014, 0.14), 0x2b211a, x, 0.07, w);
-  add(stand, cyl(0.085, 0.095, 0.03), 0x9c7b4d, 0, 0.605, 0);
-  add(stand, cyl(0.014, 0.014, 0.3), 0x9c7b4d, 0, 0.75, 0);
-  const shade = mat(0xf5e6cd, { roughness: 0.9, side: THREE.DoubleSide, emissive: 0xffb765, emissiveIntensity: 0 });
-  add(stand, new THREE.CylinderGeometry(0.11, 0.175, 0.23, 40, 1, true), shade, 0, 0.94, 0).castShadow = false;
-  bed.add(stand);
-  const lamp = new THREE.PointLight(0xffb468, 0, 7, 1.6);
-  lamp.position.set(-2.42, 1.12, -1.68);
-  bed.add(lamp);
+  const bedside = createBedside({ add, mat, box, cyl, font });
+  bed.add(bedside.table);
 
   /* ----- duvet ----- */
   const NU = 88, NV = 64;
@@ -103,12 +91,5 @@ export function createBed({ add, mat, box, cyl }) {
     duvet.computeVertexNormals();
   };
 
-  return {
-    bed,
-    update,
-    light: (v) => {
-      lamp.intensity = v * 5;
-      shade.emissiveIntensity = v * 1.1;
-    },
-  };
+  return { bed, parts: bedside.parts, update, light: bedside.light, clock: bedside.tell };
 }

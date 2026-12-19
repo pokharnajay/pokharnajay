@@ -299,6 +299,7 @@ export function createHead({ add, mat }) {
   const lids = [], gaze = [], lashes = [];
   const white = mat(0xede7e2, { roughness: 0.25 });
   const iris = mat(0x2c190e, { roughness: 0.15 });
+  const lidSkin = mat(0xc98f70, { roughness: 0.7 });
   for (const s of [-1, 1]) {
     const eye = new THREE.Group();
     eye.position.set(0.113 * s, 0.028, 0.283);
@@ -310,7 +311,7 @@ export function createHead({ add, mat }) {
     add(open, new THREE.SphereGeometry(0.0092, 16, 12), mat(0x070504, { roughness: 0.1 }), 0, -0.001, 0.0404);
     add(open, new THREE.SphereGeometry(0.0035, 10, 8), mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 1 }), 0.007 * s, 0.007, 0.0465);
     const lid = (rest, size) => {
-      const l = add(eye, new THREE.SphereGeometry(0.0438, 32, 16, 0, Math.PI * 2, 0, size), skin);
+      const l = add(eye, new THREE.SphereGeometry(0.0438, 32, 16, 0, Math.PI * 2, 0, size), lidSkin);
       l.rotation.x = l.userData.rest = rest;
       l.scale.z = 1.04;
       return l;
@@ -320,7 +321,14 @@ export function createHead({ add, mat }) {
     /* lash line */
     const lash = add(eye, new THREE.TorusGeometry(0.034, 0.0036, 8, 28, Math.PI * 0.8), mat(0x1c120e), 0, 0.0065, 0.0335);
     lash.rotation.z = Math.PI * 0.1;
-    lashes.push(lash);
+    /* and where the lids meet when the eye is shut */
+    const meet = Array.from({ length: 15 }, (_, i) => {
+      const a = (i / 7 - 1) * 1.15, e = -0.16 - 0.3 * Math.cos(a * 1.25);
+      return new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e) * 1.04).multiplyScalar(0.0446);
+    });
+    const shut = add(eye, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(meet), 40, 0.0032, 8), mat(0x1c120e));
+    shut.visible = false;
+    lashes.push([lash, shut]);
     eye.scale.set(1.24, 1.04, 1.08);
     face.add(eye);
   }

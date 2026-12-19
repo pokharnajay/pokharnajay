@@ -7,13 +7,15 @@ import { createConsole } from "./devConsole";
 import { createChair } from "./devChair";
 import { createBed } from "./devBed";
 import { bake } from "./devBake";
-import { day, DESK_Z } from "./devDay";
+import { createRoom } from "./devRoom";
+import { createDay, DESK_Z, T } from "./devDay";
+import { FOV, lens, measure, nearest } from "./devView";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
-/* A stylised developer living one day on a round platform, built from
+/* A stylised developer living one day along one long wall, built from
    primitives (no model download). Scroll drives the day (devDay.js): asleep,
-   up, a run to the desk, work, and back to bed. At the desk his head follows
-   the pointer; dragging turns the platform. */
+   up, a walk to the desk, work, and on to bed. At the desk his head follows
+   the pointer, and dragging turns the platform it stands on. */
 
 const C = {
   skin: 0xdaab8c, hoodie: 0x18201c, hoodieDark: 0x0f1612,
@@ -21,7 +23,7 @@ const C = {
   white: 0xf6f8f7, jeans: 0x3d5268, metal: 0x2a3630, coffee: 0x4a2b18,
 };
 
-export function createDevScene(host, { track, days, copy, onDay }) {
+export function createDevScene(host, { track, days, words, onDay }) {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
@@ -31,7 +33,7 @@ export function createDevScene(host, { track, days, copy, onDay }) {
   host.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 80);
   const world = new THREE.Group();
   scene.add(world);
 
@@ -63,15 +65,22 @@ export function createDevScene(host, { track, days, copy, onDay }) {
     return m;
   };
 
-  /* ----- platform ----- */
-  add(world, cyl(3.4, 3.5, 0.14, 96), C.wash, 0, -0.07, 0).castShadow = false;
+  /* ----- the room, and the round platform that turns the desk ----- */
+  const { room, place, light: roomLight } = createRoom({ add, mat, box, cyl, font: getComputedStyle(host).fontFamily });
+  world.add(room);
+  const table = new THREE.Group();
+  world.add(table);
+  add(table, cyl(2.74, 2.74, 0.012, 120), C.wash, 0, 0.006, 0).castShadow = false;
+  const rim = add(table, new THREE.TorusGeometry(2.74, 0.02, 8, 160), C.jade, 0, 0.008, 0);
+  rim.rotation.x = Math.PI / 2;
+  rim.scale.z = 0.5;
   const set = new THREE.Group(); // the desk and what stands on it
   set.position.z = DESK_Z;
-  world.add(set);
+  table.add(set);
 
   const chair = createChair({ add, mat, box, cyl });
-  world.add(chair);
-  const { bed, update: cover, light: lampLight } = createBed({ add, mat, box, cyl });
+  table.add(chair);
+  const { bed, update: cover, light: lampLight, clock, parts: clockParts } = createBed({ add, mat, box, cyl, font: getComputedStyle(host).fontFamily });
   world.add(bed);
 
   /* him: hips, legs and feet stand on the floor; the spine leans above them */
@@ -134,6 +143,33 @@ export function createDevScene(host, { track, days, copy, onDay }) {
     return geo.rotateX(Math.PI / 2); // shape y → z, extruded downward
   };
 
+  /* Feet and soles bend across the ball as the heel lifts, so the toes stay
+     flat on the floor. */
+  const flex = (group) => {
+    const bend = { value: 0 };
+    const patch = (material) => {
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.bend = bend;
+        shader.vertexShader = shader.vertexShader
+          .replace("#include <common>", `#include <common>
+            uniform float bend;
+            vec3 flexed(vec3 v, float z) {
+              float a = bend * smoothstep(0.05, 0.2, z), c = cos(a), s = sin(a);
+              return vec3(v.x, c * v.y + s * v.z, c * v.z - s * v.y);
+            }`)
+          .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = flexed(objectNormal, position.z);")
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\nconst vec3 ballOfFoot = vec3(0.0, 0.03, 0.12);\ntransformed = ballOfFoot + flexed(position - ballOfFoot, position.z);");
+      };
+      return material;
+    };
+    group.traverse((o) => {
+      if (!o.isMesh) return;
+      o.material = patch(o.material.clone());
+      o.customDepthMaterial = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
+    });
+    return bend;
+  };
+
   /* ----- bare feet, and the slides they step into ----- */
   const feet = [-1, 1].map((s) => {
     const foot = new THREE.Group();
@@ -165,9 +201,9 @@ export function createDevScene(host, { track, days, copy, onDay }) {
     add(slide, strapGeo, strapMaterial);
     root.add(foot);
     world.add(slide);
-    bake(foot);
-    bake(slide);
-    return { foot, slide };
+    bake(foot, true);
+    bake(slide, true);
+    return { foot, slide, bends: [flex(foot), flex(slide)] };
   });
 
   /* ----- body ----- */
@@ -189,7 +225,7 @@ export function createDevScene(host, { track, days, copy, onDay }) {
   });
   head.position.set(0, 2.29, 0.03);
   person.add(head);
-  for (const part of [head, ...lids, ...gaze, ...lashes, ...worn]) part.userData.live = true;
+  for (const part of [head, ...lids, ...gaze, ...lashes.flat(), ...worn]) part.userData.live = true;
 
   /* ----- desk, laptop, coffee, controller ----- */
   add(set, box(4.3, 0.11, 1.3, 0.04), C.white, 0, 1.3, 1.02);
@@ -382,18 +418,18 @@ export function createDevScene(host, { track, days, copy, onDay }) {
   }
 
   /* one draw call per material for everything that stays put */
-  [...worn, ...gaze, head, person, chair, bed, set].forEach(bake);
+  [...worn, ...gaze, ...clockParts, head, person, chair, bed, set].forEach((g) => bake(g));
 
   /* ----- light ----- */
   const sky = new THREE.HemisphereLight(0xffffff, 0xcfc6bf, 1.9);
   scene.add(sky);
   const sun = new THREE.DirectionalLight(0xffffff, 1.8);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1536, 1536);
-  Object.assign(sun.shadow.camera, { left: -4.6, right: 4.6, top: 4.8, bottom: -3.4, near: 1, far: 20 });
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -8.6, right: 8.6, top: 6, bottom: -4.6, near: 1, far: 24 });
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.02;
-  scene.add(sun);
+  scene.add(sun, sun.target);
   const glow = new THREE.PointLight(0xbfe9d6, 0, 6, 1.4); // the monitors, on him
   glow.position.set(0, 2.1, 0.75);
   set.add(glow);
@@ -405,10 +441,10 @@ export function createDevScene(host, { track, days, copy, onDay }) {
   /* ----- input ----- */
   const look = { x: 0, y: 0 };
   let spin = 0, drag = null, raf = 0, on = true, last = 0, shown = -1, want = 0, gazeX = 0, gazeY = 0;
-  let drawn = -1e9, posed = -1, view = { left: 0, top: 0, w: 1, h: 1 };
+  let drawn = -1e9, posed = -1, rig = null, day = null;
   const onMove = (e) => {
     const r = host.getBoundingClientRect();
-    look.x = Math.max(-1, Math.min(1, (e.clientX - (r.left + view.left + view.w / 2)) / (window.innerWidth / 2)));
+    look.x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (window.innerWidth / 2)));
     look.y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height * 0.35)) / (window.innerHeight / 2)));
     if (drag !== null) {
       spin += (e.clientX - drag) * 0.01; // no limit: a full turn and on
@@ -416,56 +452,60 @@ export function createDevScene(host, { track, days, copy, onDay }) {
       if (reduce) frameAt(last);
     }
   };
-  const onDown = (e) => (drag = e.clientX);
-  const onUp = () => (drag = null);
+  const pin = host.parentElement;
+  const onDown = (e) => {
+    if (pin.dataset.grab === "true" && !e.target.closest("a, button")) drag = e.clientX;
+  };
+  const onUp = () => {
+    drag = null;
+    spin = Math.atan2(Math.sin(spin), Math.cos(spin)); // unwind by the short way
+  };
   window.addEventListener("pointermove", onMove, { passive: true });
   window.addEventListener("pointerup", onUp);
   window.addEventListener("pointercancel", onUp);
-  host.addEventListener("pointerdown", onDown);
+  pin.addEventListener("pointerdown", onDown);
 
   /* how far through the day the page has scrolled; the track holds several
      identical days, so only the part after the point counts */
   const progress = () => {
-    if (reduce) return 0.49; // at the desk, in daylight
+    if (reduce) return 0; // asleep, beside the words
     const r = track.getBoundingClientRect(), top = host.getBoundingClientRect();
     return (Math.max(0, top.top - r.top) / Math.max(1, (r.height - top.height) / days)) % 1;
   };
 
   /* his slides wait by the bed until he stands in them */
-  const bedside = day(0.232).pose;
-  let wearing = null;
+  let wearing = null, bedside = null;
   const wear = (yes) => {
     if (wearing === yes) return;
     wearing = yes;
     feet.forEach(({ foot, slide }, i) => {
-      if (yes) {
-        foot.add(slide);
-        slide.position.set(0, 0, 0);
-        slide.rotation.set(0, 0, 0);
-      } else {
-        world.add(slide);
-        const [x, , z, , yaw] = bedside.feet[i];
-        slide.position.set(x, 0, z + 0.11).applyAxisAngle(V(0, 1, 0), bedside.yaw).add(V(bedside.x, 0, bedside.z));
-        slide.rotation.set(0, bedside.yaw + yaw, 0);
-      }
+      (yes ? foot : bed).add(slide);
+      slide.position.set(0, 0, 0);
+      slide.rotation.set(0, 0, 0);
+      if (yes) return;
+      const [x, , z, , yaw] = bedside.feet[i];
+      slide.position.set(x, 0, z + 0.11).applyAxisAngle(V(0, 1, 0), bedside.yaw).add(V(bedside.x, 0, bedside.z));
+      slide.rotation.y = bedside.yaw + yaw;
     });
   };
 
   const lerp = THREE.MathUtils.lerp, ankle = V(0, 0, 0);
   function pose(now, t) {
     const { pose: p } = now;
-    root.position.set(p.x, 0, p.z);
-    root.rotation.y = p.yaw;
     spine.position.y = p.y;
-    spine.rotation.x = p.lean;
+    spine.rotation.set(p.lean, p.twist, p.roll);
     body.apply(p);
-    feet.forEach(({ foot }, i) => {
-      const [, , , pitch, yaw] = p.feet[i];
+    feet.forEach(({ foot, bends }, i) => {
+      const [, , , pitch, yaw, bend = 0] = p.feet[i];
+      bends.forEach((b) => (b.value = bend));
       foot.rotation.set(pitch, yaw, 0, "YXZ");
       ankle.set(0, 0.2, -0.11).applyEuler(foot.rotation);
       foot.position.copy(body.sides[i].ankle).sub(ankle);
     });
     wear(now.up > 0.86);
+    const { loop, desk } = rig.layout;
+    bed.position.x = nearest(0, now.cam, loop);
+    table.position.x = nearest(desk, now.cam, loop);
     worn.forEach((part) => (part.visible = now.up > 0.33));
     chair.position.z = now.chair.z;
     chair.rotation.y = now.chair.yaw;
@@ -480,31 +520,32 @@ export function createDevScene(host, { track, days, copy, onDay }) {
 
   function light(now) {
     const d = now.daylight, g = Math.min(1, now.golden);
-    sky.intensity = lerp(0.6, 1.9, d ** 0.6); // no dark gap between moon and sun
-    sky.color.lerpColors(NIGHT.sky, DAY.sky, d);
+    sky.intensity = lerp(0.6 + now.evening * 0.7, 1.9, d ** 0.6); // no dark gap between moon and sun
+    sky.color.lerpColors(NIGHT.sky, DAY.low, now.evening * 0.35).lerp(DAY.sky, d);
     sky.groundColor.lerpColors(NIGHT.floor, DAY.floor, d);
+    const at = 2.5 * Math.round(now.cam / 2.5); // in steps, so shadows hold still as we walk
+    sun.target.position.x = at;
     const moon = Math.max(0, 1 - d / 0.25), noon = Math.min(1, Math.max(0, (d - 0.25) / 0.4));
     sun.intensity = moon * 0.95 + noon * 1.8;
     if (moon > 0) {
       sun.color.copy(NIGHT.moon);
-      sun.position.set(-4, 6.5, 3.5);
+      sun.position.set(at - 3, 6.5, 5);
     } else {
       sun.color.lerpColors(DAY.sun, DAY.low, g * 0.75);
-      sun.position.set(3 + g * 2, 6 - g * 2.4, 5);
+      sun.position.set(at + 2.6 + g * 1.6, 6.4 - g * 1.8, 5.6);
     }
     glow.intensity = lerp(3.2, 0, d);
+    roomLight(shown, now, rig.layout);
     lampLight(now.lamp * (1 - d * 0.8));
-    screenList.forEach((m, i) => m.color.setScalar(i === 0 ? 1 : lerp(0.1, 1, Math.max(d, now.up > 0.9 ? 1 : 0))));
+    screenList.forEach((m, i) => m.color.setScalar(i === 0 ? 1 : lerp(0.1, 1, Math.max(d, now.up > 0.9 && now.typing > 0 ? 1 : 0))));
   }
 
   function aim(now) {
-    const { w, h, y, z, tilt } = now.shot;
-    const H = host.clientHeight, W = host.clientWidth;
-    const tall = Math.max(((view.left ? w : w * 1.06) * H) / view.w, (h * H) / view.h); // world units top to bottom
-    const dist = tall / (2 * Math.tan((camera.fov * Math.PI) / 360));
-    camera.position.set(0, y + dist * Math.sin(tilt), z + dist * Math.cos(tilt));
-    camera.lookAt(0, y, z);
-    camera.setViewOffset(W, H, W / 2 - (view.left + view.w / 2), H / 2 - (view.top + view.h / 2), W, H);
+    const { W, H } = rig;
+    const { eye, cx, cy } = lens(rig, now.shot, now.cam);
+    camera.position.set(eye.x, eye.y, eye.z);
+    camera.lookAt(now.cam, now.shot.y, now.shot.z);
+    camera.setViewOffset(W, H, W / 2 - cx, H / 2 - cy, W, H);
   }
 
   function frameAt(t) {
@@ -514,14 +555,20 @@ export function createDevScene(host, { track, days, copy, onDay }) {
       pose(now, t);
       light(now);
       aim(now);
-      onDay?.(now, shown);
+      onDay?.(now, shown, rig);
+      pin.dataset.grab = now.typing > 0.5;
     }
+    place(now.cam, rig.layout, t);
     const awake = now.typing;
     const ease = reduce ? 1 : 0.09;
-    gazeX += (look.x * awake - gazeX) * ease;
+    gazeX += (look.x * awake * Math.cos(now.turn) - gazeX) * ease; // over his shoulder once he faces the window
     gazeY += (look.y * awake - gazeY) * ease;
-    const turn = now.turn + spin + gazeX * 0.12;
-    world.rotation.y = turn;
+    /* the platform carries the desk, and him while he sits at it */
+    const extra = (spin + gazeX * 0.12) * awake, turn = now.turn + extra;
+    const { x, z, yaw } = now.pose, cos = Math.cos(extra), sin = Math.sin(extra), dx = x - rig.layout.desk;
+    table.rotation.y = turn;
+    root.position.set(rig.layout.desk + dx * cos + z * sin, 0, z * cos - dx * sin);
+    root.rotation.y = yaw + extra;
     head.rotation.set(now.pose.head[0] + gazeY * 0.22, now.pose.head[1] + gazeX * 0.45, 0, "YXZ");
     person.position.y = -0.98 + (reduce ? 0 : Math.sin(t * 1.6) * 0.008 * awake);
     const blink = !reduce && t % 4.2 > 4.05 ? 1 : 0;
@@ -529,9 +576,9 @@ export function createDevScene(host, { track, days, copy, onDay }) {
     lids.forEach((l) => (l.rotation.x = l.userData.rest + shut));
     const closed = shut > 0.7;
     gaze.forEach((g) => (g.visible = !closed));
-    lashes.forEach((l) => { // the lash line rides down with the lid
-      l.rotation.z = Math.PI * (closed ? 1.1 : 0.1);
-      l.position.y = closed ? 0.012 : 0.0065;
+    lashes.forEach(([upper, meet]) => {
+      upper.visible = !closed;
+      meet.visible = closed;
     });
     body.sides.forEach((side, k) => side.hand.fingers.forEach((f, j) => {
       const i = k * 4 + j;
@@ -539,6 +586,7 @@ export function createDevScene(host, { track, days, copy, onDay }) {
       f.rotation.x = side.curl * 1.5 + tap;
     }));
     time.value = t;
+    clock(now.hour, now.ring && !reduce, t);
     steam.rotation.y = -turn - mug.rotation.y; // face the viewer
     renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
@@ -549,11 +597,9 @@ export function createDevScene(host, { track, days, copy, onDay }) {
     if (!w || !h) return;
     renderer.setSize(w, h);
     camera.aspect = w / h;
-    /* Stand beside the words on wide screens, under them on narrow ones. */
-    const r = host.getBoundingClientRect(), c = copy.getBoundingClientRect();
-    const room = w - (c.right - r.left);
-    if (room > w * 0.35) view = { left: w - room, top: 0, w: room - Math.min(40, w * 0.03), h: h - 52 };
-    else view = { left: 0, top: c.bottom - r.top, w, h: Math.max(160, h - (c.bottom - r.top) - 34) };
+    rig = measure(host, words);
+    day = createDay(rig.layout);
+    bedside = day(T.rise[1] - 1e-4).pose;
     camera.updateProjectionMatrix();
     posed = -1;
     shown = progress();
@@ -561,7 +607,6 @@ export function createDevScene(host, { track, days, copy, onDay }) {
   };
   const ro = new ResizeObserver(resize);
   ro.observe(host);
-  ro.observe(copy);
   resize();
 
   const t0 = performance.now();
@@ -598,7 +643,8 @@ export function createDevScene(host, { track, days, copy, onDay }) {
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
     window.removeEventListener("pointercancel", onUp);
-    host.removeEventListener("pointerdown", onDown);
+    pin.removeEventListener("pointerdown", onDown);
+    delete pin.dataset.grab;
     scene.traverse((o) => {
       o.geometry?.dispose();
       if (o.material) {

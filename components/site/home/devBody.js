@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 /* The body under the head: hoodie torso, sleeves and jeans with fabric folds,
    and hands with jointed fingers. Arms and legs are posed by two-bone IK, so
-   the same figure can lie, run and sit. */
+   the same figure can lie, walk and sit. */
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const bump = (u, at, width) => Math.exp(-(((u - at) / width) ** 2));
@@ -230,6 +230,8 @@ export function createBody({ add, mat, torso, root, skin }) {
      pose.feet[i]: ankle xyz, pitch, yaw */
   const apply = (pose) => {
     pelvis.position.y = pose.y;
+    pelvis.rotation.set(0, pose.hipTurn, pose.list / 0.17);
+    const across = Math.cos(pose.hipTurn) * pose.stance, ahead = Math.sin(pose.hipTurn) * pose.stance;
     sides.forEach((p, i) => {
       const { s } = p;
       /* arm */
@@ -257,7 +259,7 @@ export function createBody({ add, mat, torso, root, skin }) {
       p.curl = h[10];
 
       /* leg */
-      p.hip.position.set(pose.stance * s, pose.y, -0.03);
+      p.hip.position.set(across * s, pose.y + pose.list * s, -0.03 - ahead * s);
       target.fromArray(pose.feet[i]);
       bend = reach(p.hip.position, target, pole.fromArray(pose.knees[i]), 0.82, 0.76, p.knee, p.ankle, plane);
       dir.subVectors(p.ankle, p.knee).normalize();
