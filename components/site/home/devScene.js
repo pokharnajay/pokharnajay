@@ -61,7 +61,22 @@ export function createDevScene(host) {
   add(world, box(0.7, 0.34, 0.2, 0.1), C.hoodieDark, 0, 2.6, -0.55);
   add(world, box(1.3, 0.18, 1, 0.08), C.metal, 0, 0.82, -0.1);
   add(world, cyl(0.09, 0.09, 0.75), C.ink, 0, 0.42, -0.1);
-  add(world, cyl(0.5, 0.55, 0.09), C.ink, 0, 0.06, -0.1);
+  /* five-spoke base on twin-wheel casters */
+  add(world, cyl(0.15, 0.17, 0.14), C.ink, 0, 0.23, -0.1);
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2;
+    const end = V(Math.sin(angle) * 0.72, 0.21, Math.cos(angle) * 0.72 - 0.1);
+    limb(world, V(0, 0.23, -0.1), end, 0.05, mat(C.ink));
+    const caster = new THREE.Group();
+    caster.position.set(end.x, 0, end.z);
+    caster.rotation.y = angle + 0.7;
+    add(caster, cyl(0.035, 0.035, 0.1), C.metal, 0, 0.17, 0);
+    for (const side of [-1, 1]) {
+      add(caster, cyl(0.095, 0.095, 0.055), C.ink, 0.045 * side, 0.095, 0).rotation.z = Math.PI / 2;
+      add(caster, cyl(0.035, 0.035, 0.012), C.green, 0.076 * side, 0.095, 0).rotation.z = Math.PI / 2;
+    }
+    world.add(caster);
+  }
 
   /* ----- legs and sneakers ----- */
   add(world, box(0.82, 0.3, 0.55, 0.14), C.jeans, 0, 0.98, -0.02);
