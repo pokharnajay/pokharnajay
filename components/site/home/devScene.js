@@ -3,8 +3,8 @@ import { createHead } from "./devHead";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 /* A stylised developer at a desk, built from primitives (no model download).
-   Head follows the pointer, hands type, the screens fill with code, the
-   coffee steams, and dragging turns the whole scene. */
+   Head follows the pointer, hands type, the coffee
+   steams, and dragging turns the whole scene. */
 
 const C = {
   skin: 0xe8bc9e, hoodie: 0x18201c, hoodieDark: 0x0f1612,
@@ -23,10 +23,6 @@ export function createDevScene(host) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
   const world = new THREE.Group();
-  /* Seen from the side and slightly behind, so the screens face him. */
-  const BASE = -2.18, LOOK = 1.5;
-  world.rotation.y = BASE;
-  world.position.x = 0.12;
   scene.add(world);
 
   const mats = new Map();
@@ -118,7 +114,7 @@ export function createDevScene(host) {
   world.add(lid);
 
   const mug = new THREE.Group();
-  mug.position.set(1.5, 1.36, 0.8);
+  mug.position.set(1.82, 1.36, 1.38);
   add(mug, cyl(0.16, 0.14, 0.34), C.jade, 0, 0.17, 0);
   add(mug, cyl(0.138, 0.138, 0.01), C.coffee, 0, 0.342, 0);
   add(mug, new THREE.TorusGeometry(0.09, 0.028, 12, 28), C.jade, 0.17, 0.18, 0);
@@ -130,7 +126,7 @@ export function createDevScene(host) {
   });
 
   const pad = new THREE.Group();
-  pad.position.set(-1.45, 1.43, 0.85);
+  pad.position.set(-1.78, 1.43, 1.42);
   pad.rotation.y = 0.45;
   add(pad, box(0.46, 0.1, 0.24, 0.05), C.ink);
   for (const s of [-1, 1]) {
@@ -139,65 +135,18 @@ export function createDevScene(host) {
   }
   world.add(pad);
 
-  /* ----- two monitors on the same desk ----- */
-  const screens = [-1, 1].map((s) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 512;
-    canvas.height = 320;
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
+  /* ----- two monitors, screens facing him, backs to the viewer ----- */
+  for (const s of [-1, 1]) {
     const g = new THREE.Group();
-    g.position.set(0.8 * s, 2.04, 1.36);
-    g.rotation.y = Math.PI + (s > 0 ? 0.15 : -0.6);
-    add(g, ball(0.05), mat(C.green, { emissive: C.green, emissiveIntensity: 0.9 }), 0, 0, -0.04).scale.z = 0.2;
-    add(g, box(1.3, 0.86, 0.07, 0.03), C.ink);
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.77), new THREE.MeshBasicMaterial({ map: tex }));
-    plane.position.z = 0.04;
-    g.add(plane);
-    add(g, cyl(0.045, 0.045, 0.3), C.metal, 0, -0.52, -0.05);
-    add(g, box(0.46, 0.04, 0.26, 0.02), C.metal, 0, -0.66, 0);
+    g.position.set(0.98 * s, 2.02, 1.3);
+    g.rotation.y = 0.32 * s;
+    add(g, box(1.22, 0.8, 0.07, 0.03), C.metal);
+    add(g, box(0.62, 0.4, 0.05, 0.025), C.ink, 0, -0.02, 0.04);
+    add(g, ball(0.05), mat(C.green, { emissive: C.green, emissiveIntensity: 0.9 }), 0, 0.03, 0.068).scale.z = 0.2;
+    add(g, cyl(0.045, 0.045, 0.34), C.ink, 0, -0.5, 0.04);
+    add(g, box(0.46, 0.04, 0.28, 0.02), C.ink, 0, -0.64, 0.02);
     world.add(g);
-    return { ctx: canvas.getContext("2d"), tex };
-  });
-
-  const lcd = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.52), new THREE.MeshBasicMaterial({ map: screens[0].tex }));
-  lcd.position.set(0, 0.3, -0.02);
-  lcd.rotation.y = Math.PI;
-  lid.add(lcd);
-
-  const widths = [52, 34, 68, 45, 26, 60, 38, 72, 30, 55, 42, 64];
-  const paint = (t) => {
-    const [a, b] = screens;
-    let x = a.ctx;
-    x.fillStyle = "#0b1610";
-    x.fillRect(0, 0, 512, 320);
-    const typed = Math.floor(t * 14) % 240;
-    for (let i = 0; i < 12; i++) {
-      const indent = 24 + [0, 1, 2, 2, 1, 2, 3, 3, 2, 1, 1, 0][i] * 30;
-      const chars = Math.max(0, Math.min(widths[i], typed - i * 20));
-      const w = (chars / 72) * 300;
-      x.fillStyle = i % 4 === 0 ? "#2ee59d" : i % 3 === 0 ? "#e9f1ec" : "#4d7a63";
-      x.fillRect(indent, 22 + i * 24, w, 9);
-    }
-    a.tex.needsUpdate = true;
-    x = b.ctx;
-    x.fillStyle = "#0b1610";
-    x.fillRect(0, 0, 512, 320);
-    for (let i = 0; i < 14; i++) {
-      const h = 30 + 90 * Math.abs(Math.sin(t * 0.9 + i * 0.55));
-      x.fillStyle = i % 4 === 0 ? "#2ee59d" : "#1f7a50";
-      x.fillRect(26 + i * 33, 140 - h, 20, h);
-    }
-    x.strokeStyle = "#2ee59d";
-    x.lineWidth = 4;
-    x.beginPath();
-    for (let i = 0; i <= 90; i++) {
-      const y = 235 + Math.sin(i * 0.7 + t * 4) * 42 * Math.abs(Math.sin(i * 0.11 + t));
-      i ? x.lineTo(26 + i * 5.1, y) : x.moveTo(26, y);
-    }
-    x.stroke();
-    b.tex.needsUpdate = true;
-  };
+  }
 
   /* ----- light ----- */
   scene.add(new THREE.HemisphereLight(0xffffff, 0xcfc6bf, 1.9));
@@ -215,7 +164,7 @@ export function createDevScene(host) {
 
   /* ----- input ----- */
   const look = { x: 0, y: 0 };
-  let spin = 0, drag = null, raf = 0, on = true, last = 0, painted = -1;
+  let spin = 0, drag = null, raf = 0, on = true, last = 0;
   const onMove = (e) => {
     const r = host.getBoundingClientRect();
     look.x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (window.innerWidth / 2)));
@@ -233,13 +182,11 @@ export function createDevScene(host) {
   window.addEventListener("pointercancel", onUp);
   host.addEventListener("pointerdown", onDown);
 
-  head.rotation.y = LOOK;
-
   function frameAt(t) {
     const ease = reduce ? 1 : 0.07;
-    world.rotation.y += (BASE + spin + look.x * 0.12 - world.rotation.y) * ease;
+    world.rotation.y += (spin + look.x * 0.12 - world.rotation.y) * ease;
     if (!reduce) {
-      head.rotation.y += (LOOK + look.x * 0.35 - head.rotation.y) * 0.08;
+      head.rotation.y += (look.x * 0.45 - head.rotation.y) * 0.08;
       head.rotation.x += (look.y * 0.22 - head.rotation.x) * 0.08;
       person.position.y = Math.sin(t * 1.6) * 0.008;
       hands.forEach((h, i) => (h.position.y = 1.45 + Math.max(0, Math.sin(t * 13 + i * Math.PI)) * 0.035));
@@ -252,10 +199,6 @@ export function createDevScene(host) {
       p.scale.setScalar(0.5 + k);
       p.material.opacity = 0.45 * Math.sin(k * Math.PI);
     });
-    if (t - painted > 0.1 || painted < 0) {
-      painted = t;
-      paint(reduce ? 16 : t);
-    }
     renderer.render(scene, camera);
   }
 
