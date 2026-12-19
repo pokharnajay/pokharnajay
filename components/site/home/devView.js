@@ -70,6 +70,40 @@ export function lens({ W, H, view }, shot, cam) {
 /* The copy of something at `home` that is nearest the camera. */
 export const nearest = (home, cam, loop) => home + loop * Math.round((cam - home) / loop);
 
+/* The same for the first frame, as a script the page runs while it is being
+   read: the words are in their place before anything is painted. The sums are
+   measure() and lens() with the camera's numbers already worked out. */
+export function opening() {
+  const plan = (layout) => {
+    const shot = layout.shots[0][1], cam = 0.15 + layout.lead, sin = Math.sin(shot.tilt), cos = Math.cos(shot.tilt);
+    const away = (y) => 2 * TAN * ((shot.y - y) * sin + (shot.z - WALL) * cos);
+    const blocks = {};
+    for (const [name, { x, y = 2.5, w = 0 }] of Object.entries(layout.blocks)) {
+      blocks[name] = { w, x: nearest(x + w / 2, cam, layout.loop) - cam, up: (y - shot.y) * cos - (WALL - shot.z) * sin, away: away(y) };
+    }
+    return { w: shot.w, h: shot.h, away: away(2.5), blocks };
+  };
+  return `(function (plans) {
+  var pin = document.currentScript.parentNode, root = pin.closest(".studio"), wall = pin.querySelector(".s-wall");
+  var all = [].slice.call(wall.querySelectorAll("[data-block]")), W = pin.clientWidth, H = pin.clientHeight;
+  var wide = W >= 600 && W / H >= 1.2, plan = plans[wide ? 0 : 1];
+  root.classList.add("is-live");
+  root.dataset.layout = wide ? "wide" : "tall";
+  var top = wide ? 0 : 20 + all[0].offsetHeight, h = Math.max(180, H - top - (wide ? 40 : 66));
+  var tall = Math.max((plan.w * H) / W, (plan.h * H) / h), unit = H / (tall + plan.away);
+  wall.style.setProperty("--u", unit.toFixed(2) + "px");
+  root.dataset.small = wide && unit < 88;
+  all.forEach(function (el) { if (wide) el.style.setProperty("--w", plan.blocks[el.dataset.block].w); });
+  var apart = (all[0].offsetWidth + 28) / 6.2;
+  all.forEach(function (el) {
+    var b = plan.blocks[el.dataset.block], scale = H / (tall + b.away);
+    el.style.transform = wide
+      ? "translate(" + (W / 2 + b.x * scale).toFixed(1) + "px, " + Math.max(h / 2 - b.up * scale, el.offsetHeight / 2 + 8).toFixed(1) + "px) translate(-50%, -50%) scale(" + (scale / unit).toFixed(4) + ")"
+      : "translate(" + (W / 2 + b.x * Math.max(scale, apart)).toFixed(1) + "px, " + (top - 12).toFixed(1) + "px) translate(-50%, -100%)";
+  });
+})(${JSON.stringify([plan(WIDE), plan(TALL)])})`;
+}
+
 /* The wall's colour as the light changes: the page's own background. */
 const NIGHT = [13, 27, 20], DAWN = [252, 238, 227], DAY = [243, 247, 244];
 export function wallTint({ daylight, golden }) {

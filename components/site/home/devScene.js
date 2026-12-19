@@ -632,7 +632,7 @@ export function createDevScene(host, { track, days, words, onDay, figure }) {
      then also stops mirroring the room in the floor. After a while it tries
      the better picture again, in case something else was keeping it busy. */
   const LADDER = [1, 0.78, 0.6, 0.46];
-  let rung = 0, slow = 0, seen = 0, spent = 0, late = 0, ran = false, rested = 0, since = 0;
+  let beat = 16.7, probe = [], rung = 0, slow = 0, seen = 0, spent = 0, late = 0, ran = false, rested = 0, since = 0;
   const sharpness = (moving) => {
     const k = moving || rung === LADDER.length - 1 ? LADDER[rung] : 1;
     if (k === detail) return;
@@ -648,17 +648,31 @@ export function createDevScene(host, { track, days, words, onDay, figure }) {
     oak.uniforms.shine.value = mirror.on = rung > 1 ? 0 : reflects;
     if (mirror.on) mirror.resize(host.clientWidth, host.clientHeight);
   };
+  /* How often the browser lets a page draw at all: some halve it on a low
+     battery, and fewer pixels would only blur the picture then. Timed over a
+     few beats with nothing drawn, at the start and when the page stops after
+     having been slow. */
+  const listen = (at) => {
+    probe.push(at);
+    if (probe.length < 12) return;
+    const gaps = probe.slice(1).map((t, i) => t - probe[i]).sort((a, b) => a - b);
+    probe = null;
+    if (Math.abs(gaps[2] - beat) < 4) return;
+    beat = gaps[2];
+    if (rung && beat > 22) step(0);
+  };
   const pace = (ms, moving) => {
     if (moving && ran && ms < 1500) {
       slow = seen ? slow * 0.94 + ms * 0.06 : Math.min(ms, 30);
       spent += ms;
       if (++seen > 3 && spent > 600) {
-        late = slow > 60 ? 2 : slow > 22 ? late + 1 : 0; // a little slow, twice running: one hiccup is let go
+        late = slow > Math.max(60, beat * 2) ? 2 : slow > Math.max(22, beat * 1.3) ? late + 1 : 0; // a little slow, twice running: one hiccup is let go
         if (late > 1 && rung < LADDER.length - 1) step(rung + 1);
         else seen = spent = 0;
       }
     }
     if (!moving && rung && performance.now() - since > 20000) step(rung - 1);
+    if (ran && !moving && rung) probe = [];
     rested = moving ? 0 : rested + ms;
     sharpness(rested < 120);
     ran = moving;
@@ -666,7 +680,7 @@ export function createDevScene(host, { track, days, words, onDay, figure }) {
 
   const t0 = performance.now();
   let before = t0, ticked = t0;
-  const loop = () => {
+  const loop = (at) => {
     const now = performance.now();
     want = progress();
     /* glide to where the page is; idle at 30 fps */
@@ -676,7 +690,9 @@ export function createDevScene(host, { track, days, words, onDay, figure }) {
     const was = detail;
     pace(now - ticked, moving);
     ticked = now;
-    if (moving || detail !== was || now - drawn > 30) {
+    if (moving) probe &&= [];
+    else if (probe) listen(at);
+    if (moving || detail !== was || (!probe && now - drawn > 30)) {
       shown = Math.abs(gap) < 0.00005 ? want : (shown + gap * (1 - Math.exp(-(now - before) / 110)) + 1) % 1;
       if (drag === null && moving) spin *= Math.exp(-(now - before) / 400); // scrolling squares it up again
       before = drawn = now;

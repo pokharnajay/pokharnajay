@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { prefersReducedMotion } from "@/lib/motion";
 import { site } from "@/lib/site";
 import { TALL, WIDE, lens, measure, nearest, wallTint } from "./devView";
@@ -15,6 +15,8 @@ const SHORT = {
   "make-com-airtable-automation-system": "Invoicing on Make",
   "ai-call-outcome-tagging-zapier": "Call outcome tagging",
 };
+
+const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 const DAYS = 4; // identical days on the track; the page loops over them
 
@@ -47,11 +49,13 @@ function Builds({ studies }) {
   );
 }
 
-export default function Studio({ studies }) {
+/* `opening` is the script that puts the words in place while the page is read:
+   by the time React arrives they carry its styles, hence suppressHydrationWarning. */
+export default function Studio({ studies, opening }) {
   const section = useRef(null), track = useRef(null), stage = useRef(null), wall = useRef(null), clock = useRef(null), caption = useRef(null);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
+  useBeforePaint(() => {
     let dispose = null, gone = false, unloop = null, hung = null;
     const root = section.current, page = document.documentElement;
     const blocks = [...wall.current.querySelectorAll("[data-block]")];
@@ -142,11 +146,11 @@ export default function Studio({ studies }) {
   }, []);
 
   return (
-    <section className={failed ? "studio is-still" : "studio"} id="top" data-sky={failed ? "day" : "night"} ref={section}>
+    <section className={failed ? "studio is-still" : "studio"} id="top" data-sky={failed ? "day" : "night"} ref={section} suppressHydrationWarning>
       <div className="s-track" ref={track} data-days={DAYS} style={{ "--days": DAYS }}>
         <div className="s-pin" data-pinned>
-          <div className="s-wall" ref={wall}>
-            <div className="s-block s-copy" data-block="copy">
+          <div className="s-wall" ref={wall} suppressHydrationWarning>
+            <div className="s-block s-copy" data-block="copy" suppressHydrationWarning>
               <h1 className="s-title">AI agents and automations that hold up in production.</h1>
               <p className="s-line">
                 I&rsquo;m {site.name.split(" ")[0]}, an AI engineer at {site.employer.name} in {site.location.city}. I&rsquo;ve contributed to 3,000+ automations for 70+ clients.
@@ -161,17 +165,18 @@ export default function Studio({ studies }) {
                 </nav>
               </div>
             </div>
-            <div className="s-block s-crew" data-block="crew">
+            <div className="s-block s-crew" data-block="crew" suppressHydrationWarning>
               <h2 className="s-head">The night shift</h2>
               <p>They keep going while I sleep.</p>
             </div>
-            <div className="s-block s-stack" data-block="stack">
+            <div className="s-block s-stack" data-block="stack" suppressHydrationWarning>
               <p>I build LLM agents, RAG systems and automations with Python, TypeScript, n8n and Make.com.</p>
             </div>
-            <div className="s-block s-shelf" data-block="builds">
+            <div className="s-block s-shelf" data-block="builds" suppressHydrationWarning>
               <Builds studies={studies} />
             </div>
           </div>
+          {opening}
           <div
             className="s-stage"
             ref={stage}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./home.css";
 import Studio from "@/components/site/home/Studio";
+import { opening } from "@/components/site/home/devView";
 import HomeEffects from "@/components/site/home/HomeEffects";
 import { JsonLd, PERSON_ID, WEBSITE_ID, personSchema, websiteSchema } from "@/lib/jsonld";
 import { SITE_URL, site } from "@/lib/site";
@@ -55,7 +56,7 @@ export default function HomePage() {
       <JsonLd data={[profilePage, personSchema(), websiteSchema()]} />
       <script dangerouslySetInnerHTML={{ __html: START_OVER }} />
       <main id="main">
-        <Studio studies={studies} />
+        <Studio studies={studies} opening={<script dangerouslySetInnerHTML={{ __html: opening() }} />} />
       </main>
       <HomeEffects />
     </>

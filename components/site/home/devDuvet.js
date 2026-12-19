@@ -106,7 +106,8 @@ export function createDuvet() {
     for (let j = 0; j <= NV; j++) for (let i = 0; i < ROW; i++) {
       const l = 3 * (j * ROW + Math.max(0, i - 1)), r = 3 * (j * ROW + Math.min(NU, i + 1)), u = 3 * (Math.max(0, j - 1) * ROW + i), v = 3 * (Math.min(NV, j + 1) * ROW + i);
       const ax = at[r] - at[l], ay = at[r + 1] - at[l + 1], az = at[r + 2] - at[l + 2], bx = at[u] - at[v], by = at[u + 1] - at[v + 1], bz = at[u + 2] - at[v + 2];
-      const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, s = 1 / (Math.hypot(nx, ny, nz) || 1);
+      /* at the corners it hangs straight both ways, and there only the lean outward says which way it faces */
+      const nx = ay * bz - az * by + (i * du < 0.3 ? 2e-5 : 0), ny = az * bx - ax * bz + 2e-6, nz = ax * by - ay * bx + (Math.abs(W[j]) > HALF ? Math.sign(W[j]) * 2e-5 : 0), s = 1 / Math.hypot(nx, ny, nz);
       normal.setXYZ(j * ROW + i, nx * s, ny * s, nz * s);
     }
     p.needsUpdate = normal.needsUpdate = true;

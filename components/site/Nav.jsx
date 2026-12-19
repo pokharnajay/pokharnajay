@@ -67,7 +67,7 @@ export default function Nav() {
      would otherwise become the containing block for its fixed position. */
   return (
     <>
-    <header className={"nav" + (scrolled ? " is-scrolled" : "")}>
+    <header className={"nav" + (scrolled ? " is-scrolled" : "")} data-home={pathname === "/" || undefined}>
       <div className="wrap nav-inner">
         <a href="/" className="brand">
           <span className="brand-mark" aria-hidden="true">JP</span>

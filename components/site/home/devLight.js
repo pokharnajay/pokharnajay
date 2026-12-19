@@ -230,7 +230,8 @@ export function floorMaterial(oak, mirror) {
         vec4 seen = vec4(0.0);
         for (int i = 0; i < 7; i++) {
           float k = (float(i) - 3.0) / 3.0;
-          seen += textureLod(mirror, spot + vec2(k * 0.0035, k * 0.016), 1.6) / 7.0;
+          vec4 part = textureLod(mirror, spot + vec2(k * 0.0035, k * 0.016), 1.6);
+          if (!any(isnan(part)) && !any(isinf(part))) seen += part / 7.0; // one bad value would blur into a black patch
         }
         vec3 room = seen.rgb + backdrop * (1.0 - seen.a);
         outgoingLight = mix(outgoingLight, room, shine * min(sheen * 1.15, 0.5));

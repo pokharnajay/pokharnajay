@@ -29,10 +29,9 @@
 .s-builds a { display: block; padding: 7px 0; font-size: 16px; color: var(--ink-2); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px; transition: color .2s, text-decoration-color .2s; }
 .s-builds a:hover { color: var(--jade); text-decoration-color: currentColor; }
 
-/* until the room is measured, only the headline shows, about where it will hang */
+/* placed by the script in the page, before the first paint */
 .s-wall { position: absolute; inset: 0; }
 .s-block { display: none; }
-.s-copy { display: block; position: absolute; left: 5%; top: 50%; width: 39%; transform: translateY(-50%); }
 .is-live .s-block { display: block; position: absolute; left: 0; top: 0; will-change: transform; }
 
 /* sizes on the wall: --u is one unit of the room in px */
@@ -88,22 +87,19 @@
 .studio[data-sky="night"] .btn-ghost { background: transparent; border-color: #4a6256; color: #fff; }
 .studio[data-sky="night"] .btn-primary { background: var(--signal); color: var(--night); box-shadow: none; }
 
-body:has(.studio:not(.is-still)) { background: var(--sky, var(--night)); }
-body:has(.studio:not(.is-still)) .nav { background: var(--sky, var(--night)); }
-body:has(.studio:not(.is-still)) .nav.is-scrolled { border-bottom-color: transparent; }
-body:has(.studio[data-sky="night"]) .nav .brand { color: #fff; }
-body:has(.studio[data-sky="night"]) .nav .brand-mark { background: #fff; color: var(--night); }
-body:has(.studio[data-sky="night"]) .nav :is(.nav-links a, .nav-status) { color: #c9d6ce; }
-body:has(.studio[data-sky="night"]) .nav .nav-links a:hover { color: var(--night); }
-body:has(.studio[data-sky="night"]) .nav .nav-toggle span { background: #fff; }
+body:has(.nav[data-home]):not(:has(.is-still)) { background: var(--sky, var(--night)); }
+body:has(.nav[data-home]):not(:has(.is-still)) .nav { background: var(--sky, var(--night)); }
+body:has(.nav[data-home]):not(:has(.is-still)) .nav.is-scrolled { border-bottom-color: transparent; }
+body:has(.nav[data-home]):not(:has(.studio[data-sky="day"])) .nav .brand { color: #fff; }
+body:has(.nav[data-home]):not(:has(.studio[data-sky="day"])) .nav .brand-mark { background: #fff; color: var(--night); }
+body:has(.nav[data-home]):not(:has(.studio[data-sky="day"])) .nav :is(.nav-links a, .nav-status) { color: #c9d6ce; }
+body:has(.nav[data-home]):not(:has(.studio[data-sky="day"])) .nav .nav-links a:hover { color: var(--night); }
+body:has(.nav[data-home]):not(:has(.studio[data-sky="day"])) .nav .nav-toggle span { background: #fff; }
 
 @media (prefers-reduced-motion: no-preference) {
   /* The day loops, so the page has no end: no footer, no scrollbar. */
   html:has(.studio:not(.is-still)) { scrollbar-width: none; }
   body:has(.studio:not(.is-still)) .site-foot { display: none; }
-}
-@media (max-width: 859px) {
-  .s-copy { left: var(--gutter); right: var(--gutter); top: 20px; width: auto; transform: none; }
 }
 @media (max-width: 420px) { .s-actions .btn { flex: 1; } }
 @media (max-width: 480px) { .studio:not([data-started]) .s-now { display: none; } } /* room for the hint */
@@ -120,7 +116,7 @@ body:has(.studio[data-sky="night"]) .nav .nav-toggle span { background: #fff; }
 .is-still .s-track { height: auto; }
 .is-still .s-pin { position: relative; top: 0; height: auto; min-height: calc(100svh - 68px); }
 .is-still .s-wall { position: relative; max-width: var(--maxw); margin: 0 auto; padding: 72px var(--gutter); display: grid; gap: 44px; }
-.is-still .s-block { display: block; position: static; width: min(100%, 620px); transform: none; }
+.is-still .s-block { display: block; position: static; width: min(100%, 620px); transform: none !important; } /* over the place it was given on the wall */
 .is-still .s-crew { display: none; }
 .is-still .s-stage > img { position: absolute; right: 8%; top: 50%; translate: 0 -50%; max-height: 70vh; width: auto; border-radius: 24px; }
 @media (max-width: 1100px) { .is-still .s-stage > img { display: none; } }
