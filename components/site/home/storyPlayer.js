@@ -39,7 +39,7 @@ function unpack(plan, small) {
 
 export function playStory({ root, track, pin, canvas, screens, words, clock, pings: layer, again, veil, plan: packed, onDesk }) {
   const upright = matchMedia("(max-aspect-ratio: 23/20), (max-width: 620px)"); // as in home.css
-  const thrifty = navigator.connection?.saveData || /2g|3g/.test(navigator.connection?.effectiveType ?? "");
+  const thrifty = navigator.connection?.saveData || /2g|3g/.test(navigator.connection?.effectiveType ?? "") || navigator.connection?.downlink < 4; // Mbit a second
   const small = thrifty || Math.min(window.innerWidth, window.innerHeight) < 600 ? "-s" : "", info = unpack(packed, !!small);
   const screen = canvas.getContext("2d"), plan = createPlan(info), turns = createTurns(words), started = performance.now();
   const pointed = matchMedia("(hover: hover)").matches ? "a:hover, a:focus-visible" : "a:focus-visible";
@@ -48,20 +48,21 @@ export function playStory({ root, track, pin, canvas, screens, words, clock, pin
   let ctx = screen, spare = null, seen = false, gone = false, raf = 0, lit = 0, W = 0, H = 0, ratio = 1, at = -1, last = 0, act = 0, actor = -1, sun = 0, lampOut = 0, said = 0, pan = null, rung = 0, desk = false;
 
   /* ---------- pictures ---------- */
-  const plates = {}, reels = {};
+  const plates = {}, reels = {}, begun = performance.now();
+  let got = 0; // bytes of him so far, to know how fast they come
   function plate(name) {
     if (plates[name]) return plates[name].picture;
     const p = (plates[name] = { picture: null });
-    fetch(`${STORY}/${name}${small}.webp`).then((r) => r.blob()).then(createImageBitmap).then((b) => { p.picture = b; wake(); }).catch(() => { p.lost = true; wake(); });
+    fetch(`${STORY}/${name}${small}.webp`, { priority: "high" }).then((r) => r.blob()).then(createImageBitmap).then((b) => { p.picture = b; wake(); }).catch(() => { p.lost = true; wake(); });
     return null;
   }
   /* a room's frames travel as one file, and are usable as they arrive */
   function reel(name) {
     if (reels[name]) return reels[name];
     const { frames, size } = info[name], r = (reels[name] = { frames, bytes: new Uint8Array(size), have: 0, ready: new Map(), busy: new Set() });
-    r.done = fetch(`${STORY}/${name}${small}.bin`).then(async (file) => {
+    r.done = fetch(`${STORY}/${name}${small}.bin`, { priority: "low" }).then(async (file) => {
       if (!file.ok) throw new Error(file.status);
-      for (const body = file.body.getReader(); !gone;) { const { done, value } = await body.read(); if (done) break; r.bytes.set(value, r.have); r.have += value.length; wake(); }
+      for (const body = file.body.getReader(); !gone;) { const { done, value } = await body.read(); if (done) break; r.bytes.set(value, r.have); r.have += value.length; got += value.length; wake(); }
     }).catch(() => {}).then(() => { r.over = true; });
     return r;
   }
@@ -98,6 +99,7 @@ export function playStory({ root, track, pin, canvas, screens, words, clock, pin
   const held = {};
   function put(name, i, floor, alpha = 1) {
     if (!info[name].frames[i]) return false; // he is out of this room by then
+    if (!plates[name]?.picture && !(name === "ring" && plates.wake?.picture)) return false; // never him without his room
     let k = i, picture = frame(name, i);
     if (!picture && held[name] !== undefined) { k = held[name]; picture = reels[name].ready.get(k); } // keep the last one until it comes
     if (!picture) return false;
@@ -228,7 +230,23 @@ export function playStory({ root, track, pin, canvas, screens, words, clock, pin
   const drawn = (v) => plan.locate(v).shown.every(([room, i]) => !info[ROOMS[room]].frames[i] || !!frame(ROOMS[room], i));
   const coming = () => { const r = plan.locate(at).shown.map(([room]) => reels[ROOMS[room]]).find(Boolean); return !!r && !r.over && r.have < r.bytes.length; };
   const ahead = (from, way, n) => { for (let k = 1; k < n; k++) for (const [room, i] of plan.locate(from + way * k * PER_FRAME).shown) frame(ROOMS[room], i); };
-  let waited = 0;
+  let waited = 0, stalled = 0;
+  /* He sets off for the next room once the rest of the way there will arrive
+     before he needs it, so he does not freeze halfway on a slow line. The way is
+     all that is left of this room and about half of the next. */
+  const room = (name) => !!plates[name]?.picture || !!plates[name]?.lost, missing = (name, part) => { const r = reels[name]; return r?.over ? 0 : Math.max(0, info[name].size * part - (r?.have ?? 0)); };
+  function supplied(a, b) {
+    const here = missing(a, 1), there = missing(b, 0.55), rate = got / (performance.now() - begun); // bytes a millisecond
+    return room(a) && room(b) && (here + there === 0 || (here < rate * 1300 && here + there < rate * 2800));
+  }
+  function leaves(now_, then, dt) {
+    const r = now_.rest, from = r < 0 ? 0 : plan.enters(r), to = r < 0 ? 0 : plan.leaves(r), next = then > to ? r + 1 : then < from ? r - 1 : r;
+    if (r < 0 || next === r || next < 0 || next >= ROOMS.length) { stalled = 0; return then; }
+    const a = ROOMS[Math.min(r, next)], b = ROOMS[Math.max(r, next)];
+    if (supplied(a, b) || stalled > 7) return then;
+    reel(a); reel(b); stalled += dt;
+    return next > r ? to : from;
+  }
   const scrolled = () => Math.max(0, pin.getBoundingClientRect().top - track.getBoundingClientRect().top) / (window.innerHeight / 100);
   function tick(now) {
     raf = 0;
@@ -237,7 +255,7 @@ export function playStory({ root, track, pin, canvas, screens, words, clock, pin
     last = now;
     if (at < 0) { at = goal; if (goal > 12) sun = 1; } // come back to the middle of the day
     const to = sun < 1 ? Math.min(goal, 1) : goal, own = !!getGlide()?.userData?.own, most = own ? 1e9 : TOP * PER_FRAME * dt, step = (to - at) * (1 - Math.exp(-dt * follow)); // he sleeps until it is light
-    const far = Math.abs(to - at) > 300, then = far || Math.abs(to - at - step) < 0.03 ? to : at + Math.max(-most, Math.min(most, step));
+    const far = Math.abs(to - at) > 300, would = far || Math.abs(to - at - step) < 0.03 ? to : at + Math.max(-most, Math.min(most, step)), then = far || own ? would : leaves(plan.locate(at), would, dt);
     if (far || own || drawn(then)) { at = then; waited = 0; } // he waits for his pictures rather than run ahead of them
     else if ((waited += dt) > 0.4 && !coming()) at = then;
     if (sun < 1 && plates.wake?.picture) { // it is still dark outside, then the sun comes up and the alarm goes
@@ -252,8 +270,8 @@ export function playStory({ root, track, pin, canvas, screens, words, clock, pin
       el.dataset.v = v; el.style.opacity = v; el.style.transform = `translateY(${((1 - v) * (here.floor > i ? -22 : 22)).toFixed(1)}px)`; el.style.visibility = v ? "visible" : "hidden";
       if (!v) turns.reset(i);
     });
-    const over = String(+(here.words[ROOMS.length - 1] > 0.6)); // the day is over: he can have it again
-    if (again.dataset.on !== over) again.dataset.on = over;
+    const late = String(+(here.words[ROOMS.length - 1] > 0.6)); // the day is over: he can have it again
+    if (again.dataset.on !== late) again.dataset.on = late;
     const h = here.hour % 24, minutes = Math.round(h * 60) % 1440, time = `${((Math.floor(minutes / 60) + 11) % 12) + 1}:${String(minutes % 60).padStart(2, "0")} ${minutes < 720 ? "am" : "pm"}`;
     if (clock.textContent !== time) clock.textContent = time;
     const plain = upright.matches ? Math.min(1, Math.max(1 - here.floor * 6, 1.8 * Math.max(...here.words))).toFixed(2) : "1"; // on a phone the rooms pass behind it
@@ -282,7 +300,7 @@ export function playStory({ root, track, pin, canvas, screens, words, clock, pin
     const faded = Math.min(1, 1.8 * Math.max(...here.words));
     if (here.floor > 0.5) clear(here.floor, faded);
     glass(here.floor, faded);
-    pings.tick(canvas.dataset.on === "1" && here.rest >= 0 && (here.rest > 0 || sun > 0.4) ? ROOMS[here.rest] : null, now, { x: box.x, y: box.y + Math.max(0, here.rest) * box.h, w: box.w, h: box.h }, W);
+    pings.tick(canvas.dataset.on === "1" && here.rest >= 0 && plates[ROOMS[here.rest]]?.picture && (here.rest > 0 || sun > 0.4) ? ROOMS[here.rest] : null, now, { x: box.x, y: box.y + Math.max(0, here.rest) * box.h, w: box.w, h: box.h }, W);
     if (canvas.dataset.on !== "1" && plates.wake?.picture && ((seen && (sun > 0 || held.dawn !== undefined)) || now - started > 7000)) canvas.dataset.on = "1"; // never the bed without him
     if (near()) wake();
   }
@@ -315,7 +333,8 @@ export function playStory({ root, track, pin, canvas, screens, words, clock, pin
   const sized = new ResizeObserver(measure);
   sized.observe(pin);
   document.fonts?.ready.then(() => { if (!gone) measure(); });
-  plate("wake"); plate("dawn"); queue();
+  for (const name of ["wake", "dawn", "work", "cafe", "dinner", "sleep", "dark"]) plate(name); // all the rooms first: together they weigh less than a second of him moving
+  queue();
   window.addEventListener("scroll", wake, { passive: true });
   document.addEventListener("visibilitychange", wake);
   return {

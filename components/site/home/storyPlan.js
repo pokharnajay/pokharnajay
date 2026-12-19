@@ -44,6 +44,7 @@ export function createPlan(plan) {
     length,
     restAt: (room) => stops[room],
     leaves: (room) => parts.find((q) => q.rest && q.room === room).to, // where he sets off
+    enters: (room) => parts.find((q) => q.rest && q.room === room).from, // and where he has settled
     /* After scrolling `at` vh: who is where. shown: [room, frame] pairs;
        floor: how far down the house the view is, `drift` of it evenly; words: how far in each is. */
     locate(at, drift = DRIFT) {
