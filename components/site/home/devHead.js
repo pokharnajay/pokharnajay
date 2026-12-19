@@ -4,9 +4,9 @@ import * as THREE from "three";
    jaw, short beard and faded sides painted on, a swept-up quiff as its own
    shell, and thin black rectangular glasses. */
 
-const SKIN = [190, 134, 98];
-const HAIR = [22, 17, 15];
-const LIP = [152, 88, 80];
+export const SKIN = [232, 188, 158];
+const HAIR = [34, 25, 21];
+const LIP = [196, 118, 112];
 
 const clamp = (v) => Math.max(0, Math.min(1, v));
 const smooth = (a, b, v) => {
@@ -57,23 +57,23 @@ function paintSkin() {
       if (z > 0) {
         /* lips, under everything else */
         mix(LIP, 1 - smooth(0.85, 1.1, Math.hypot(x / 0.23, (y + 0.445) / (0.066 - 0.012 * ax))));
-        mix([96, 52, 48], (1 - smooth(0.006, 0.016, Math.abs(y + 0.437 + 0.12 * x * x))) * (1 - smooth(0.17, 0.23, ax)));
+        mix([138, 78, 72], (1 - smooth(0.006, 0.016, Math.abs(y + 0.437 + 0.12 * x * x))) * (1 - smooth(0.17, 0.23, ax)));
         /* brows: thick and straight */
         const browY = 0.285 + 0.05 * ax - 0.16 * Math.max(0, ax - 0.45);
         mix(HAIR, (1 - smooth(0.026, 0.048, Math.abs(y - browY))) * smooth(0.09, 0.14, ax) * (1 - smooth(0.55, 0.63, ax)));
       }
       /* short beard along the jaw, up into the sideburns */
       const jaw = -0.64 + 0.55 * Math.pow(ax, 2.4);
-      let beard = (1 - smooth(jaw - 0.035, jaw + 0.035, y)) * front;
+      let beard = (1 - smooth(jaw - 0.07, jaw + 0.07, y)) * front;
       beard = Math.max(beard, smooth(0.86, 0.91, ax) * smooth(-0.55, -0.35, y) * (1 - smooth(0.12, 0.24, y)) * smooth(-0.12, 0.02, z));
       /* soul patch, moustache and the links down to the chin */
       beard = Math.max(beard, (1 - smooth(0.06, 0.11, ax)) * (1 - smooth(0.035, 0.06, Math.abs(y + 0.565))) * front);
       const tache = -0.345 - 0.42 * x * x;
       beard = Math.max(beard, (1 - smooth(0.04, 0.062, Math.abs(y - tache))) * (1 - smooth(0.34, 0.42, ax)) * front);
       beard = Math.max(beard, (1 - smooth(0.035, 0.07, Math.abs(ax - 0.35))) * smooth(-0.66, -0.6, y) * (1 - smooth(-0.42, -0.37, y)) * front);
-      mix(HAIR, beard * (0.8 + noise * 0.2));
+      mix(HAIR, beard * (0.62 + noise * 0.22));
       /* a soft shadow of stubble on the rest of the jaw */
-      mix(HAIR, front * (1 - smooth(-0.45, -0.25, y)) * smooth(0.3, 0.55, ax) * 0.18 * noise);
+      mix(HAIR, front * (1 - smooth(-0.45, -0.25, y)) * smooth(0.3, 0.55, ax) * 0.1 * noise);
 
       const i = (py * W + px) * 4;
       img.data[i] = c[0];
@@ -107,11 +107,11 @@ function quiff(x, y, z, out) {
   const above = y - hairline(x, z);
   const inside = smooth(-0.04, 0.22, above);
   shape(x, y, z, out);
-  if (inside <= 0) return out.multiplyScalar(0.97);
+  if (inside <= 0) return out.multiplyScalar(0.975);
   const top = smooth(0.35, 0.95, y);
   const front = smooth(-0.3, 0.75, z);
   const ridge = Math.sin((x * 1.6 + z * 0.55 + Math.sin(y * 5) * 0.12) * 17) * 0.55 + Math.sin((x * 0.9 - z) * 31) * 0.25;
-  out.multiplyScalar(1 + inside * (0.04 + 0.035 * top) + ridge * 0.016 * inside * inside * (0.35 + top));
+  out.multiplyScalar(0.975 + inside * (0.065 + 0.035 * top) + ridge * 0.016 * inside * inside * (0.35 + top));
   out.y += inside * top * (0.04 + 0.075 * front) * (1 + 0.25 * x);
   out.z += inside * top * front * 0.035;
   out.x += inside * top * front * 0.045;
@@ -145,7 +145,7 @@ export function createHead({ add, mat }) {
     const eye = new THREE.Group();
     eye.position.set(0.128 * s, 0.035, 0.34);
     add(eye, new THREE.SphereGeometry(0.043, 24, 16), 0xf2ede8);
-    add(eye, new THREE.SphereGeometry(0.027, 20, 16), 0x2a1a12, 0, -0.004, 0.03);
+    add(eye, new THREE.SphereGeometry(0.027, 20, 16), 0x3b2418, 0, -0.004, 0.03);
     add(eye, lidGeo, skin).rotation.x = 0.3;
     eye.scale.set(1.2, 0.85, 0.85);
     face.add(eye);

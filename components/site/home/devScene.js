@@ -7,7 +7,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
    coffee steams, and dragging turns the whole scene. */
 
 const C = {
-  skin: 0xbe8662, hoodie: 0x18201c, hoodieDark: 0x0f1612,
+  skin: 0xe8bc9e, hoodie: 0x18201c, hoodieDark: 0x0f1612,
   ink: 0x0d1b14, green: 0x12b76a, jade: 0x087443, wash: 0xdcefe4,
   white: 0xf6f8f7, metal: 0x2a3630, coffee: 0x4a2b18,
 };
@@ -23,6 +23,10 @@ export function createDevScene(host) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
   const world = new THREE.Group();
+  /* Seen from the side and slightly behind, so the screens face him. */
+  const BASE = -2.18, LOOK = 1.5;
+  world.rotation.y = BASE;
+  world.position.x = 0.12;
   scene.add(world);
 
   const mats = new Map();
@@ -69,7 +73,7 @@ export function createDevScene(host) {
   const profile = [[0, 0.9], [0.5, 0.9], [0.52, 1.25], [0.56, 1.65], [0.6, 1.88], [0.5, 2.06], [0.22, 2.16], [0, 2.17]];
   const torso = add(person, new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 40), C.hoodie);
   torso.scale.z = 0.68;
-  add(person, cyl(0.145, 0.165, 0.38), 0xbe8662, 0, 2.28, 0.02);
+  add(person, cyl(0.145, 0.165, 0.38), C.skin, 0, 2.28, 0.02);
   const collar = add(person, new THREE.TorusGeometry(0.22, 0.085, 16, 40), C.hoodieDark, 0, 2.14, 0);
   collar.rotation.x = Math.PI / 2 - 0.22;
   const hood = add(person, ball(0.36), C.hoodieDark, 0, 2.02, -0.25);
@@ -114,7 +118,7 @@ export function createDevScene(host) {
   world.add(lid);
 
   const mug = new THREE.Group();
-  mug.position.set(0.82, 1.36, 1.38);
+  mug.position.set(1.5, 1.36, 0.8);
   add(mug, cyl(0.16, 0.14, 0.34), C.jade, 0, 0.17, 0);
   add(mug, cyl(0.138, 0.138, 0.01), C.coffee, 0, 0.342, 0);
   add(mug, new THREE.TorusGeometry(0.09, 0.028, 12, 28), C.jade, 0.17, 0.18, 0);
@@ -126,7 +130,7 @@ export function createDevScene(host) {
   });
 
   const pad = new THREE.Group();
-  pad.position.set(-0.95, 1.43, 1.42);
+  pad.position.set(-1.45, 1.43, 0.85);
   pad.rotation.y = 0.45;
   add(pad, box(0.46, 0.1, 0.24, 0.05), C.ink);
   for (const s of [-1, 1]) {
@@ -143,8 +147,9 @@ export function createDevScene(host) {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     const g = new THREE.Group();
-    g.position.set(1.43 * s, 2.04, 0.78);
-    g.rotation.y = -0.3 * s;
+    g.position.set(0.8 * s, 2.04, 1.36);
+    g.rotation.y = Math.PI + (s > 0 ? 0.15 : -0.6);
+    add(g, ball(0.05), mat(C.green, { emissive: C.green, emissiveIntensity: 0.9 }), 0, 0, -0.04).scale.z = 0.2;
     add(g, box(1.3, 0.86, 0.07, 0.03), C.ink);
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.77), new THREE.MeshBasicMaterial({ map: tex }));
     plane.position.z = 0.04;
@@ -154,6 +159,11 @@ export function createDevScene(host) {
     world.add(g);
     return { ctx: canvas.getContext("2d"), tex };
   });
+
+  const lcd = new THREE.Mesh(new THREE.PlaneGeometry(0.96, 0.52), new THREE.MeshBasicMaterial({ map: screens[0].tex }));
+  lcd.position.set(0, 0.3, -0.02);
+  lcd.rotation.y = Math.PI;
+  lid.add(lcd);
 
   const widths = [52, 34, 68, 45, 26, 60, 38, 72, 30, 55, 42, 64];
   const paint = (t) => {
@@ -190,7 +200,7 @@ export function createDevScene(host) {
   };
 
   /* ----- light ----- */
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x9ab5a6, 1.7));
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xcfc6bf, 1.9));
   const sun = new THREE.DirectionalLight(0xffffff, 1.8);
   sun.position.set(3, 6, 5);
   sun.castShadow = true;
@@ -199,7 +209,7 @@ export function createDevScene(host) {
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.02;
   scene.add(sun);
-  const glow = new THREE.PointLight(C.green, 6, 5);
+  const glow = new THREE.PointLight(C.green, 2.5, 5);
   glow.position.set(0, 2.6, -1.2);
   world.add(glow);
 
@@ -223,11 +233,13 @@ export function createDevScene(host) {
   window.addEventListener("pointercancel", onUp);
   host.addEventListener("pointerdown", onDown);
 
+  head.rotation.y = LOOK;
+
   function frameAt(t) {
     const ease = reduce ? 1 : 0.07;
-    world.rotation.y += (spin + look.x * 0.12 - world.rotation.y) * ease;
+    world.rotation.y += (BASE + spin + look.x * 0.12 - world.rotation.y) * ease;
     if (!reduce) {
-      head.rotation.y += (look.x * 0.55 - head.rotation.y) * 0.08;
+      head.rotation.y += (LOOK + look.x * 0.35 - head.rotation.y) * 0.08;
       head.rotation.x += (look.y * 0.22 - head.rotation.x) * 0.08;
       person.position.y = Math.sin(t * 1.6) * 0.008;
       hands.forEach((h, i) => (h.position.y = 1.45 + Math.max(0, Math.sin(t * 13 + i * Math.PI)) * 0.035));
