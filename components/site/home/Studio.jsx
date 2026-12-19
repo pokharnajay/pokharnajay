@@ -23,7 +23,10 @@ export default function Studio({ studies }) {
       .then(({ createDevScene }) => {
         if (!gone) dispose = createDevScene(stage.current);
       })
-      .catch(() => setFailed(true));
+      .catch((error) => {
+        console.error("3D scene failed", error);
+        setFailed(true);
+      });
     return () => {
       gone = true;
       if (dispose) dispose();

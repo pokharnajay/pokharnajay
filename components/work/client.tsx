@@ -210,8 +210,6 @@ export function ScrollToTop() {
     };
     if (window.location.hash) return restore;
     const toTop = () => {
-      const lenis = (window as unknown as { __lenis?: { scrollTo: (y: number, o: object) => void } }).__lenis;
-      if (lenis) lenis.scrollTo(0, { immediate: true, force: true });
       window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
     };
     toTop();
@@ -255,9 +253,7 @@ export function BackToTop() {
   }, []);
   const toTop = () => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const lenis = (window as unknown as { __lenis?: { scrollTo: (y: number, o: object) => void } }).__lenis;
-    if (lenis && !reduce) lenis.scrollTo(0, { duration: 1.1 });
-    else window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
     (document.getElementById("main") as HTMLElement | null)?.focus({ preventScroll: true });
   };
   return (
