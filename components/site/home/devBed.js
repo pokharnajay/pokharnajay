@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { createBedside } from "./devBedside";
-import { weave } from "./devBody";
+import { creases, weave } from "./devCloth";
 import { BED } from "./devDay";
 
 /* The bed, its duvet (a live surface that follows the body under it), and
@@ -16,7 +16,7 @@ const step = (a, b, x) => {
 export function createBed({ add, mat, box, cyl, font }) {
   const bed = new THREE.Group();
   const fabric = mat(0x1f3d30, { roughness: 0.95, bumpMap: weave(6, false), bumpScale: 1.2 });
-  const linen = mat(0xf1f4f1, { roughness: 0.9 });
+  const linen = mat(0xf1f2ee, { roughness: 0.95, bumpMap: creases(1, 1), bumpScale: 1.6 });
   const { z } = BED;
 
   add(bed, box(4.32, 0.3, 1.9, 0.06), fabric, 0, 0.32, z);
@@ -44,7 +44,7 @@ export function createBed({ add, mat, box, cyl, font }) {
   bed.add(bedside.table);
 
   /* ----- duvet ----- */
-  const NU = 88, NV = 64;
+  const NU = 150, NV = 100;
   const duvet = new THREE.PlaneGeometry(1, 1, NU, NV);
   const p = duvet.attributes.position, uv = duvet.attributes.uv;
   duvet.setAttribute("color", new THREE.BufferAttribute(new Float32Array(p.count * 3), 3));
@@ -54,7 +54,7 @@ export function createBed({ add, mat, box, cyl, font }) {
     duvet.attributes.color.setXYZ(i, tint.r, tint.g, tint.b);
   }
   const cover = add(bed, duvet, new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, bumpMap: weave(10, false), bumpScale: 1.2,
+    vertexColors: true, roughness: 0.92, side: THREE.DoubleSide, bumpMap: creases(1.8, 1.5), bumpScale: 5,
   }));
   cover.frustumCulled = false;
   cover.userData.live = true;
@@ -81,8 +81,12 @@ export function createBed({ add, mat, box, cyl, font }) {
       const limbs = legs * step(-0.3, 0.0, x) * (0.62 - 0.24 * shin + 0.3 * Math.exp(-(((x - 1.8) / 0.22) ** 2))) * (1 - step(0.42, 0.74, a)) * (1 - step(1.95, 2.12, x));
       const chest = body * (1 - step(0.05, 0.45, x)) * (0.66 + breath) * (1 - step(0.5, 0.84, a));
       y += inside * Math.max(limbs, chest, 0);
-      y += inside * (0.014 * Math.sin(x * 9 + w * 4) + 0.012 * Math.sin(w * 13 - x * 5) + 0.01 * Math.sin(x * 21 + w * 9));
-      y += inside * bunch * (0.1 + 0.075 * Math.sin(x * 19 + 1.6 * Math.sin(w * 3.1)) + 0.03 * Math.sin(x * 33 + w * 6));
+      /* long folds, from the hips outward */
+      y += inside * (0.02 * Math.sin(x * 5.2 + w * 3.1 + 0.8 * Math.sin(w * 4)) + 0.013 * Math.sin(w * 9.5 - x * 4.2) + 0.006 * Math.sin(x * 15 + w * 8));
+      /* pushed down the bed it heaps: round backs, narrow valleys, none alike */
+      const along = x * 8.2 + 0.9 * Math.sin(w * 2.6 + 0.5) + 0.5 * Math.sin(w * 5.3), heap = Math.abs(Math.sin(along)) ** 0.72;
+      const uneven = 0.72 + 0.28 * Math.sin(w * 3.7 + Math.floor(along / Math.PI) * 2.1);
+      y += inside * bunch * (0.05 + 0.15 * heap * uneven + 0.016 * Math.sin(w * 11 + x * 7));
       if (over > 0) y = Math.min(y, TOP + 0.03) - over * (1 + 0.06 * Math.sin(x * 8));
       y -= 0.06 * step(0.975, 1, u) * (over > 0 ? 0 : 1);
       p.setXYZ(i, x + 0.02 * bunch * Math.sin(w * 7), y, z + w);

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { bake } from "./devBake";
-import { weave } from "./devBody";
+import { pile, weave } from "./devCloth";
 import { AGENTS, calendar, motto, portrait, print } from "./devPosters";
+import { contacts } from "./devLight";
 import { WALL, nearest } from "./devView";
 
 /* The room: one long wall, an oak floor, a window over the bed and one over
@@ -76,27 +77,59 @@ const skyMaterial = () => new THREE.ShaderMaterial({
       float disc = smoothstep(0.205, 0.19, length(m)) * smoothstep(0.17, 0.2, length(m - vec2(-0.085, 0.05)));
       c += night * (disc * vec3(1.0, 0.95, 0.82) + 0.16 * exp(-dot(m, m) * 5.0) * vec3(0.6, 0.75, 1.0));
 
-      /* the sun, then clouds across it */
+      /* the sun, then clouds across it, bright on the side that faces it */
       float d = distance(at, sun);
       c += day * glow * (0.75 * exp(-d * d * 5.0) + 0.25 * exp(-d * 1.4));
-      c = mix(c, vec3(1.0, 0.97, 0.88), day * smoothstep(0.2, 0.175, d));
-      float cloud = smoothstep(0.5, 0.78, fbm(vec2(at.x * 0.75 + time * 0.018, at.y * 2.1)));
-      c = mix(c, mix(vec3(1.0), low, 0.35), cloud * 0.8 * day * smoothstep(2.5, 3.2, at.y));
+      c = mix(c, vec3(1.0, 0.97, 0.88), day * smoothstep(0.2, 0.165, d));
+      vec2 q = vec2(at.x * 0.62 + time * 0.014, at.y * 1.75);
+      float warp = fbm(q * 1.3 + 4.0);
+      float thick = fbm(q + warp * 0.55) * 0.72 + fbm(q * 3.4 + warp) * 0.28;
+      float toward = fbm(q + warp * 0.55 + normalize(sun - at + 0.001) * vec2(0.1, 0.17)) * 0.72 + fbm(q * 3.4 + warp + 0.1) * 0.28;
+      float cloud = smoothstep(0.47, 0.72, thick) * smoothstep(2.5, 3.3, at.y);
+      float bright = clamp(0.62 + (thick - toward) * 3.2 - smoothstep(0.6, 0.9, thick) * 0.25, 0.0, 1.0);
+      vec3 under = mix(high, low, 0.55) * 0.86, crown = mix(vec3(1.0), low + glow * 0.35, 0.22);
+      c = mix(c, mix(under, crown, bright), cloud * (0.86 * day + 0.1));
 
-      /* hills, then the town in front of them */
-      float ridge = 2.72 + 0.16 * sin(at.x * 1.1 + 0.6) + 0.07 * sin(at.x * 2.9 + 2.0) + 0.02 * sin(at.x * 8.0);
-      c = mix(c, far, smoothstep(0.012, -0.012, at.y - ridge));
-      float lot = floor(at.x / 0.21), across = fract(at.x / 0.21);
-      float roof = 2.28 + 0.36 * hash(vec2(lot, 4.0)) * step(0.3, hash(vec2(lot, 8.0)));
-      float hill = 2.4 + 0.09 * sin(at.x * 1.7 + 4.0);
-      float town = max(step(at.y, hill), step(at.y, roof) * step(0.06, across) * step(across, 0.94));
-      c = mix(c, near, town);
-      vec2 pane = vec2(across * 4.0, at.y * 17.0);
-      float lit = step(0.62, hash(vec2(lot * 4.0 + floor(pane.x), floor(pane.y))));
-      vec2 p4 = fract(pane);
-      lit *= step(0.28, p4.x) * step(p4.x, 0.74) * step(0.3, p4.y) * step(p4.y, 0.72) * step(at.y, roof - 0.03) * step(0.1, across) * step(across, 0.9);
-      c = mix(c, vec3(1.0, 0.72, 0.36), town * lit * night * 0.85);
+      /* hills behind hills, each paler than the one in front */
+      vec3 air = mix(low, far, 0.35);
+      for (int i = 0; i < 4; i++) {
+        float k = float(i), s = k * 7.3;
+        float ridge = 2.95 - k * 0.135 + (0.24 - k * 0.025) * (fbm(vec2(at.x * (0.42 + k * 0.17) + s, s)) - 0.5) * 2.0 + 0.016 * (noise(vec2(at.x * 11.0 + s, s)) - 0.5);
+        vec3 tone = mix(air, mix(far, near, k * 0.22), 0.42 + k * 0.17);
+        float below = ridge - at.y;
+        tone = mix(tone, air, smoothstep(0.0, 0.42, below) * (0.5 - k * 0.07)); // mist in the valleys
+        tone *= 1.0 + day * 0.14 * (fbm(vec2(at.x * 5.0 + s, at.y * 9.0)) - 0.5);
+        c = mix(c, tone, smoothstep(-0.008, 0.008, below));
+      }
 
+      /* the town, two streets deep, then the trees this side of it */
+      for (int i = 0; i < 2; i++) {
+        float k = float(i), size = 0.15 + k * 0.07, gx = at.x / size + k * 3.7;
+        float lot = floor(gx), across = fract(gx), s = 11.0 + k * 31.0;
+        float wide = 0.06 + 0.16 * hash(vec2(lot, s + 2.0));
+        float roof = 2.36 - k * 0.09 + (0.3 - k * 0.04) * pow(hash(vec2(lot, s)), 1.6) * step(0.34, hash(vec2(lot, s + 5.0)));
+        roof += step(0.5, hash(vec2(lot, s + 7.0))) * 0.035 * step(0.38, across) * step(across, 0.6);
+        float wall = smoothstep(0.0, 0.03, across - wide) * smoothstep(0.0, 0.03, 1.0 - wide - across) * smoothstep(-0.004, 0.004, roof - at.y);
+        float lean = smoothstep(0.35, 0.75, across) * 2.0 - 1.0; // one side of each is in shade
+        float side = mix(1.0, 1.0 + 0.16 * lean * sign(sun.x - at.x), day);
+        vec3 tone = mix(air, mix(near, vec3(0.86, 0.84, 0.8) * (0.25 + 0.75 * day), 0.34 * day * hash(vec2(lot, s + 9.0))), 0.6 + k * 0.22) * side;
+        vec2 pane = vec2((across - wide) / (1.0 - 2.0 * wide) * (4.0 + k), at.y * (26.0 - k * 6.0)), in4 = fract(pane);
+        float glass = smoothstep(0.2, 0.3, in4.x) * smoothstep(0.82, 0.72, in4.x) * smoothstep(0.24, 0.34, in4.y) * smoothstep(0.8, 0.7, in4.y) * step(at.y, roof - 0.03);
+        float lit = step(0.6, hash(vec2(lot * 5.0 + floor(pane.x), floor(pane.y) + s)));
+        tone = mix(tone, mix(tone * 0.72, high, 0.3), glass * day * 0.55);
+        tone = mix(tone, mix(vec3(1.0, 0.7, 0.34), vec3(1.0, 0.88, 0.66), hash(vec2(lot, floor(pane.y)))), glass * lit * night * 0.9);
+        c = mix(c, tone, wall);
+      }
+      for (int i = 0; i < 2; i++) {
+        float k = float(i);
+        float crowns = 2.3 - k * 0.1 + 0.075 * noise(vec2(at.x * (5.5 - k) + k * 9.0, 2.0)) + 0.035 * noise(vec2(at.x * 17.0 + k * 5.0, 5.0)) + 0.014 * noise(vec2(at.x * 47.0, 8.0)) + 0.05 * sin(at.x * 1.1 + 4.0 + k);
+        float tuft = fbm(at * vec2(15.0, 20.0) + k * 13.0), depth = crowns - at.y;
+        vec3 tone = mix(near, air, 0.16 - k * 0.12) * (0.72 + 0.62 * tuft * (0.35 + 0.65 * day) + day * 0.22 * smoothstep(0.1, 0.0, depth));
+        c = mix(c, tone, smoothstep(-0.006, 0.01, depth));
+      }
+
+      /* the pane itself: a faint slant of reflected light */
+      c += day * 0.035 * smoothstep(0.35, 0.65, sin(at.x * 1.15 + at.y * 1.5 + 0.6) * 0.5 + 0.5);
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
     }`,
@@ -154,7 +187,7 @@ const glowMaterial = (color) => new THREE.ShaderMaterial({
     }`,
 });
 
-export function createRoom({ add, mat, box, cyl, font }) {
+export function createRoom({ add, mat, box, cyl, font, oak }) {
   const room = new THREE.Group();
   const flat = (m) => {
     m.castShadow = false;
@@ -162,45 +195,36 @@ export function createRoom({ add, mat, box, cyl, font }) {
   };
   const lathe = (points, around = 40) => new THREE.LatheGeometry(P2(points), around);
 
-  /* ----- the floor: oak boards, eight to a square tile ----- */
-  const boards = print(1024, 1024, (ctx, w, h) => {
-    const rnd = random(11), rows = 8, deep = h / rows;
-    for (let i = 0; i < rows; i++) {
-      const joint = rnd() * w;
-      [[0, joint], [joint, w]].forEach(([from, to], k) => {
-        const tone = Math.sin(i * 5.3 + k * 2.1) * 8;
-        ctx.fillStyle = `rgb(${224 + tone},${206 + tone},${181 + tone})`;
-        ctx.fillRect(from, i * deep, to - from, deep);
-      });
-      for (let g = 0; g < 46; g++) {
-        const y = (i + rnd()) * deep, x = rnd() * w, length = 120 + rnd() * 420, bow = rnd() * 5 - 2.5;
-        ctx.strokeStyle = `rgba(150,118,80,${0.05 + rnd() * 0.12})`;
-        ctx.lineWidth = 0.8 + rnd() * 1.6;
-        for (const shift of [0, -w]) {
-          ctx.beginPath();
-          ctx.moveTo(x + shift, y);
-          ctx.bezierCurveTo(x + shift + length * 0.3, y + bow, x + shift + length * 0.7, y, x + shift + length, y);
-          ctx.stroke();
-        }
-      }
-      ctx.fillStyle = "rgba(96,72,46,.5)";
-      ctx.fillRect(0, i * deep - 1.5, w, 3);
-      ctx.fillRect(joint - 1.5, i * deep, 3, deep);
-    }
-  });
-  boards.wrapS = boards.wrapT = THREE.RepeatWrapping;
-  const oak = mat(0xffffff, { map: boards, roughness: 0.62 });
+  /* ----- the floor ----- */
   const WIDTH = 64, DEPTH = 20;
-  const floor = flat(add(room, new THREE.PlaneGeometry(WIDTH, DEPTH), oak, 0, 0, WALL + DEPTH / 2));
+  const floor = flat(add(room, new THREE.PlaneGeometry(WIDTH, DEPTH), oak.material, 0, 0, WALL + DEPTH / 2));
   floor.rotation.x = -Math.PI / 2;
+  floor.userData.flat = true;
 
   /* ----- the wall: nothing but the shadows that fall on it ----- */
   const shade = new THREE.ShadowMaterial({ color: 0x0a1a12, opacity: 0.2, depthWrite: false });
   const wall = flat(add(room, new THREE.PlaneGeometry(WIDTH, 16), shade, 0, 8, WALL));
+  wall.userData.flat = true;
+  /* it darkens a little toward the floor, as corners do */
+  const corners = flat(add(room, new THREE.PlaneGeometry(WIDTH, 9), new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { power: { value: 1 } },
+    vertexShader: "varying vec3 at; void main() { at = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0); }",
+    fragmentShader: `
+      varying vec3 at;
+      uniform float power;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      void main() {
+        float low = exp(-(at.y - 0.2) * 1.2) * 0.17;
+        gl_FragColor = vec4(0.05, 0.05, 0.03, low * power + (hash(floor(gl_FragCoord.xy)) - 0.5) * 0.008);
+      }`,
+  }), 0, 4.5, WALL + 0.003));
+  corners.userData.flat = true;
   const trim = mat(0xfafcfb, { roughness: 0.6 });
   const skirting = flat(add(room, box(WIDTH, 0.24, 0.05, 0.012), trim, 0, 0.12, WALL + 0.02));
 
-  const linen = mat(0xe9eee9, { roughness: 1, side: THREE.DoubleSide, bumpMap: weave(8, false), bumpScale: 1 });
+  const linen = mat(0xeeece4, { roughness: 1, side: THREE.DoubleSide, bumpMap: weave(8, false), bumpScale: 1, vertexColors: true, emissive: 0xfff1dc, emissiveIntensity: 0 });
   const dark = mat(0x1b2420, { roughness: 0.6 });
   const ash = mat(0xd9c3a0, { roughness: 0.7 });
   const sky = skyMaterial();
@@ -229,11 +253,21 @@ export function createRoom({ add, mat, box, cyl, font }) {
       add(group, cyl(0.022, 0.022, w + 1.5, 12), dark, x, top, WALL + 0.24).rotation.z = Math.PI / 2;
       for (const s of [-1, 1]) {
         flat(add(group, new THREE.SphereGeometry(0.045, 16, 12), dark, x + s * (w / 2 + 0.76), top, WALL + 0.24));
-        const cloth = new THREE.PlaneGeometry(0.62, long, 60, 6), p = cloth.attributes.position;
+        const cloth = new THREE.PlaneGeometry(1, long, 170, 36), p = cloth.attributes.position, tones = [];
+        const PLEATS = 7;
         for (let i = 0; i < p.count; i++) {
-          const a = p.getX(i), fall = 0.5 - p.getY(i) / long;
-          p.setXYZ(i, a * (0.92 + 0.14 * fall), p.getY(i), 0.05 * Math.sin(a * 58 + s) * (0.7 + 0.5 * fall) + 0.012 * Math.sin(a * 21));
+          const v = p.getX(i) + 0.5, fall = 0.5 - p.getY(i) / long, loose = THREE.MathUtils.smoothstep(fall, 0.02, 0.4);
+          /* pinched tight under the rod; lower down the folds open, wander and differ */
+          const drift = 0.2 * Math.sin(v * 9 + s * 2) * loose + 0.1 * Math.sin(fall * 5 + v * 4 + s) * loose;
+          const phase = (v * PLEATS + drift) * Math.PI * 2, wave = Math.sin(phase);
+          const deep = 0.034 + 0.034 * loose + 0.016 * loose * Math.sin(v * 13 + s * 3);
+          const x = (v - 0.5) * (0.62 + 0.06 * fall) + 0.021 * loose * Math.sin(phase * 2); // folds lean over their own valleys
+          const z = deep * Math.sign(wave) * Math.abs(wave) ** (1 - 0.3 * loose) + 0.006 * Math.sin(v * 31 + fall * 17) * loose;
+          p.setXYZ(i, x, p.getY(i), z);
+          const shade = (0.6 + 0.4 * THREE.MathUtils.smoothstep(z, -0.06, 0.035)) * (fall < 0.014 || fall > 0.974 ? 0.93 : 1);
+          tones.push(shade, shade, shade * 0.99);
         }
+        cloth.setAttribute("color", new THREE.Float32BufferAttribute(tones, 3));
         cloth.computeVertexNormals();
         add(group, cloth, linen, x + s * (w / 2 + 0.36), top - 0.02 - long / 2, WALL + 0.24);
       }
@@ -256,7 +290,7 @@ export function createRoom({ add, mat, box, cyl, font }) {
   /* ----- by the bed ----- */
   const byBed = place("bed");
   windowAt(byBed, WINDOWS.bed, true);
-  const rug = flat(add(byBed, cyl(1.5, 1.5, 0.014, 72), mat(0xe4ece6, { roughness: 1, bumpMap: weave(22, false), bumpScale: 2 }), 0.35, 0.007, -0.25));
+  const rug = flat(add(byBed, cyl(1.5, 1.5, 0.014, 96), mat(0xf3f1e9, { roughness: 1, map: pile(3.4), bumpMap: pile(3.4), bumpScale: 4 }), 0.35, 0.007, -0.25));
   rug.scale.set(1.15, 1, 0.56);
   const lampWash = glowMaterial(0xff9c4a);
   const wash = flat(add(byBed, new THREE.PlaneGeometry(6.4, 6.4), lampWash, -2.6, 1.5, WALL + 0.006));
@@ -269,33 +303,60 @@ export function createRoom({ add, mat, box, cyl, font }) {
   green.position.set(0, 0, WALL + 0.66);
   plant.add(green);
   add(green, lathe([[0, 0], [0.22, 0], [0.25, 0.03], [0.31, 0.5], [0.3, 0.53], [0.27, 0.53], [0.26, 0.46], [0, 0.46]]), mat(0xf2f4f1, { roughness: 0.55 }));
-  add(green, cyl(0.262, 0.262, 0.01), 0x2d2119, 0, 0.465, 0);
-  const blade = new THREE.PlaneGeometry(1, 1, 10, 14), bp = blade.attributes.position;
+  add(green, cyl(0.262, 0.262, 0.01), mat(0x2d2119, { roughness: 1, bumpMap: weave(3, false), bumpScale: 6 }), 0, 0.465, 0);
+  const blade = new THREE.PlaneGeometry(1, 1, 12, 18), bp = blade.attributes.position;
   for (let i = 0; i < bp.count; i++) {
     const u = bp.getY(i) + 0.5, a = bp.getX(i) * 2;
-    const wide = 0.16 * Math.sin(Math.PI * u ** 0.8) ** 0.75 * (0.75 + 0.4 * u);
-    bp.setXYZ(i, a * wide, u * 0.5, 0.05 * Math.abs(a) * Math.sin(Math.PI * u) - 0.14 * u * u + 0.008 * Math.sin(u * 22) * Math.abs(a));
+    /* broad toward the tip, waisted near the stalk, wavy at the rim */
+    const wide = 0.128 * Math.sin(Math.PI * Math.min(1, u * 0.96 + 0.035) ** 1.35) ** 0.62 * (0.78 + 0.34 * u);
+    const rim = Math.abs(a) ** 3 * 0.014 * Math.sin(u * 19 + (a > 0 ? 1.3 : 0));
+    bp.setXYZ(i, a * wide, u * 0.4, 0.05 * a * a * Math.sin(Math.PI * u) - 0.12 * u ** 2.2 + rim + 0.004 * Math.cos(a * 4) );
   }
   blade.computeVertexNormals();
-  const leaf = mat(0x2c7a4b, { roughness: 0.5, side: THREE.DoubleSide });
-  const young = mat(0x47a065, { roughness: 0.5, side: THREE.DoubleSide });
+  const veins = print(256, 384, (ctx, w, h) => {
+    const fill = ctx.createLinearGradient(0, 0, w, 0);
+    [[0, "#8fa68c"], [0.5, "#ffffff"], [1, "#8fa68c"]].forEach(([at, c]) => fill.addColorStop(at, c));
+    ctx.fillStyle = fill;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "#e9ffd2";
+    ctx.lineCap = "round";
+    const line = (width, alpha, ...pts) => {
+      ctx.lineWidth = width;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.moveTo(pts[0], pts[1]);
+      ctx.quadraticCurveTo(...pts.slice(2));
+      ctx.stroke();
+    };
+    ctx.globalCompositeOperation = "lighter";
+    line(9, 0.8, w / 2, h, w / 2, h / 2, w / 2, 8);
+    for (let i = 0; i < 8; i++) for (const s of [-1, 1]) {
+      const y = h - 34 - i * 43;
+      line(4, 0.55, w / 2, y, w / 2 + s * w * 0.28, y - 16, w / 2 + s * w * 0.47, y - 62);
+      for (let k = 1; k < 4; k++) line(1.5, 0.3, w / 2 + s * k * 30, y - 8 * k, w / 2 + s * (k * 30 + 6), y - 8 * k - 18, w / 2 + s * (k * 30 + 4), y - 8 * k - 38);
+    }
+  });
+  const leaf = mat(0x2f6d3a, { map: veins, roughness: 0.38, side: THREE.DoubleSide, bumpMap: veins, bumpScale: 1.5 });
+  const old = mat(0x24592f, { map: veins, roughness: 0.42, side: THREE.DoubleSide, bumpMap: veins, bumpScale: 1.5 });
+  const young = mat(0x5b9a48, { map: veins, roughness: 0.4, side: THREE.DoubleSide, bumpMap: veins, bumpScale: 1.2 });
+  const bark = mat(0x6b543c, { roughness: 0.9 });
   const sprout = (parent, stems, y0, size) => stems.forEach(([out, turn, tall, count], k) => {
     const c = Math.cos(turn), s = Math.sin(turn);
     const stem = new THREE.CatmullRomCurve3([
       new THREE.Vector3(c * 0.03, y0, s * 0.03),
-      new THREE.Vector3(c * out * 1.2, y0 + tall * 0.5, s * out * 1.2),
+      new THREE.Vector3(c * out * 1.2 + 0.02 * Math.sin(k * 5), y0 + tall * 0.5, s * out * 1.2),
       new THREE.Vector3(c * out * 2.2, y0 + tall, s * out * 2.2),
     ]);
-    add(parent, new THREE.TubeGeometry(stem, 20, 0.016 * size, 8), 0x5b4630);
+    add(parent, new THREE.TubeGeometry(stem, 24, 0.017 * size, 10), bark);
     for (let i = 0; i < count; i++) {
-      const u = 0.25 + (0.75 * i) / (count - 1);
-      const l = add(parent, blade, i > count - 3 ? young : leaf);
+      const u = 0.2 + (0.8 * i) / (count - 1), wobble = Math.sin(i * 7.3 + k * 3.1);
+      const l = add(parent, blade, i > count - 4 ? young : (i + k) % 3 ? leaf : old);
       l.position.copy(stem.getPoint(u));
-      l.rotation.set(0.35 + (1 - u) * 1.1, i * 2.4 + k, 0, "YXZ");
-      l.scale.setScalar(size * (0.72 + 0.4 * Math.sin(Math.PI * u)));
+      l.rotation.set(0.22 + (1 - u) * 1.05 + 0.2 * wobble, i * 2.4 + k + 0.3 * wobble, 0.14 * wobble, "YXZ");
+      l.scale.setScalar(size * (0.74 + 0.36 * Math.sin(Math.PI * Math.min(1, u * 0.95)) + 0.08 * wobble));
     }
   });
-  sprout(green, [[0, 0, 1.25, 11], [0.1, 1.9, 0.95, 8], [0.09, 4.1, 0.8, 7]], 0.45, 1);
+  sprout(green, [[0.01, 0, 1.4, 17], [0.1, 1.9, 1.08, 13], [0.09, 4.1, 0.9, 12]], 0.45, 1);
 
   /* ----- the agents' portraits, two rows of three ----- */
   const gallery = place("gallery");
@@ -425,10 +486,20 @@ export function createRoom({ add, mat, box, cyl, font }) {
   const cornerWash = glowMaterial(0xffa45c);
   flat(add(corner, new THREE.PlaneGeometry(9, 7.5), cornerWash, 0, 2.3, WALL + 0.006)).receiveShadow = false;
 
+  plant.add(contacts([[0, 0.009, WALL + 0.66, 0.3, 0.3, 0.2, 0.6], [0, 0.009, WALL + 0.66, 0.6, 0.6, 0.5, 0.2]]));
+  shelf.add(contacts([[0, 0.009, WALL + 0.27, 3.5, 0.44, 0.12, 0.6], [0, 0.009, WALL + 0.35, 3.5, 0.7, 0.5, 0.22]]));
+  corner.add(contacts([0, 1, 2].map((i) => {
+    const a = (i / 3) * Math.PI * 2 + 0.5;
+    return [Math.cos(a) * 0.34, 0.009, WALL + 0.62 + Math.sin(a) * 0.34, 0.04, 0.04, 0.09, 0.6];
+  })));
+  patches.forEach((m) => (m.userData.pool = true));
   places.forEach(([group]) => bake(group));
+  room.traverse((o) => {
+    if (o.isMesh && o.material.isShaderMaterial && o.material !== sky) o.userData.flat = true;
+  });
 
   const FRAME = { night: new THREE.Color(0x6f8a7d), day: new THREE.Color(0xffffff) };
-  const OAK = { night: new THREE.Color(0x6f8791), day: new THREE.Color(0xfff9f0) };
+  const OAK = { night: new THREE.Color(0x7f97a4), day: new THREE.Color(0xffffff) };
   const tones = ["high", "low", "far", "near"];
   const u = sky.uniforms, warm = new THREE.Color(0xff9a4d), clear = new THREE.Color(0xfff3d6);
   const moonlight = new THREE.Color(0x8fb4ff), sunlight = new THREE.Color(0xfff0d2), low = new THREE.Color(0xffa869);
@@ -439,10 +510,8 @@ export function createRoom({ add, mat, box, cyl, font }) {
     /* cam: where along the wall we stand */
     place: (cam, layout, time) => {
       places.forEach(([group, key]) => (group.position.x = nearest(layout.items[key] ?? (key === "desk" ? layout.desk : 0), cam, layout.loop)));
-      const tile = layout.loop / layout.boards;
-      boards.repeat.set(WIDTH / tile, DEPTH / tile);
-      floor.position.x = tile * Math.round(cam / tile);
-      wall.position.x = skirting.position.x = cam;
+      oak.uniforms.tile.value = layout.loop / layout.boards;
+      floor.position.x = wall.position.x = corners.position.x = skirting.position.x = cam;
       u.cam.value = cam;
       u.moon.value = layout.moon;
       u.time.value = time;
@@ -465,7 +534,9 @@ export function createRoom({ add, mat, box, cyl, font }) {
       u.glow.value.lerpColors(clear, warm, g);
 
       trim.color.lerpColors(FRAME.night, FRAME.day, d);
-      oak.color.lerpColors(OAK.night, OAK.day, d);
+      linen.emissiveIntensity = 0.16 * d;
+      oak.uniforms.tint.value.lerpColors(OAK.night, OAK.day, d);
+      corners.material.uniforms.power.value = lerp(0.5, 1, d);
       shade.opacity = lerp(0.42, 0.16, d);
       lampWash.uniforms.power.value = lamp * (1 - d * 0.9) * 0.34;
       evening.intensity = on * 13;
@@ -475,7 +546,7 @@ export function createRoom({ add, mat, box, cyl, font }) {
         const dim = moon > 0.5, x = i ? u.sun.value.x : 1.3, y = i ? u.sun.value.y : dawn.y;
         uniforms.slope.value.set(dim ? 0.22 : -x * 0.34, dim ? 1.05 : 0.62 + (y - 2.4) * 0.42);
         uniforms.tint.value.lerpColors(sunlight, low, g).lerp(moonlight, moon);
-        uniforms.power.value = dim ? 0.2 * (moon - 0.5) * 2 : 0.3 * u.day.value;
+        uniforms.power.value = dim ? 0.2 * (moon - 0.5) * 2 : 0.2 * u.day.value;
       });
     },
   };

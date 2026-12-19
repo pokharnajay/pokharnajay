@@ -1,20 +1,23 @@
 import * as THREE from "three";
-import { createHead } from "./devHead";
 import { screenMaterials } from "./devScreens";
 import { createController } from "./devController";
-import { createBody } from "./devBody";
+import { createFigure } from "./devFigure";
 import { createConsole } from "./devConsole";
 import { createChair } from "./devChair";
 import { createBed } from "./devBed";
 import { bake } from "./devBake";
+import { contacts, createMirror, filmic, floorMaterial, oakTexture, softShadows, surroundings } from "./devLight";
+import { pile } from "./devCloth";
 import { createRoom } from "./devRoom";
-import { createDay, DESK_Z, T } from "./devDay";
-import { FOV, lens, measure, nearest } from "./devView";
+import { BED, CLOCK, createDay, DESK_Z, T } from "./devDay";
+import { RIG } from "./devRig";
+import { FOV, lens, measure, nearest, wallTint } from "./devView";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
-/* A stylised developer living one day along one long wall, built from
-   primitives (no model download). Scroll drives the day (devDay.js): asleep,
-   up, a walk to the desk, work, and on to bed. At the desk his head follows
+export { unpack } from "./devFigure";
+
+/* A developer living one day along one long wall. Scroll drives the day
+   (devDay.js): asleep, up, a walk to the desk, work, and on to bed. At the desk his head follows
    the pointer, and dragging turns the platform it stands on. */
 
 const C = {
@@ -23,16 +26,23 @@ const C = {
   white: 0xf6f8f7, jeans: 0x3d5268, metal: 0x2a3630, coffee: 0x4a2b18,
 };
 
-export function createDevScene(host, { track, days, words, onDay }) {
+export function createDevScene(host, { track, days, words, onDay, figure }) {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  const finest = Math.min(window.devicePixelRatio, 1.5);
+  renderer.setPixelRatio(finest);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   host.appendChild(renderer.domElement);
 
+  const small = Math.min(window.innerWidth, window.innerHeight) < 600; // phones do with less
+  softShadows(small);
+  filmic(renderer);
+
   const scene = new THREE.Scene();
+  const around = surroundings(renderer), oakTile = oakTexture(renderer, small ? 1024 : 2048), mirror = createMirror(!small);
+  scene.environment = around.texture;
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 80);
   const world = new THREE.Group();
   scene.add(world);
@@ -66,11 +76,12 @@ export function createDevScene(host, { track, days, words, onDay }) {
   };
 
   /* ----- the room, and the round platform that turns the desk ----- */
-  const { room, place, light: roomLight } = createRoom({ add, mat, box, cyl, font: getComputedStyle(host).fontFamily });
+  const oak = floorMaterial(oakTile, mirror);
+  const { room, place, light: roomLight } = createRoom({ add, mat, box, cyl, font: getComputedStyle(host).fontFamily, oak });
   world.add(room);
   const table = new THREE.Group();
   world.add(table);
-  add(table, cyl(2.74, 2.74, 0.012, 120), C.wash, 0, 0.006, 0).castShadow = false;
+  add(table, cyl(2.74, 2.74, 0.012, 120), mat(0xd3e8dc, { roughness: 1, map: pile(6), bumpMap: pile(6), bumpScale: 4 }), 0, 0.006, 0).castShadow = false;
   const rim = add(table, new THREE.TorusGeometry(2.74, 0.02, 8, 160), C.jade, 0, 0.008, 0);
   rim.rotation.x = Math.PI / 2;
   rim.scale.z = 0.5;
@@ -83,14 +94,10 @@ export function createDevScene(host, { track, days, words, onDay }) {
   const { bed, update: cover, light: lampLight, clock, parts: clockParts } = createBed({ add, mat, box, cyl, font: getComputedStyle(host).fontFamily });
   world.add(bed);
 
-  /* him: hips, legs and feet stand on the floor; the spine leans above them */
-  const root = new THREE.Group();
-  const spine = new THREE.Group();
-  const person = new THREE.Group();
-  person.position.y = -0.98; // the upper body is modelled seated, hips at 0.98
+  /* him: `root` is the spot on the floor under his hips */
+  const him = createFigure(figure);
+  const root = him.group;
   world.add(root);
-  root.add(spine);
-  spine.add(person);
 
   /* The strap's printed top: black with a white swoosh. */
   const strapMaterial = (() => {
@@ -143,7 +150,7 @@ export function createDevScene(host, { track, days, words, onDay }) {
     return geo.rotateX(Math.PI / 2); // shape y → z, extruded downward
   };
 
-  /* Feet and soles bend across the ball as the heel lifts, so the toes stay
+  /* The soles bend across the ball as the heel lifts, so the toes stay
      flat on the floor. */
   const flex = (group) => {
     const bend = { value: 0 };
@@ -170,25 +177,13 @@ export function createDevScene(host, { track, days, words, onDay }) {
     return bend;
   };
 
-  /* ----- bare feet, and the slides they step into ----- */
+  /* ----- the slides his feet step into ----- */
   const feet = [-1, 1].map((s) => {
     const foot = new THREE.Group();
-    foot.userData.live = true;
-    const bare = new THREE.Group();
-    bare.scale.x = s; // big toe toward the middle
-    foot.add(bare);
-    add(bare, outline(0.56, 0.68, 0.022, 0.032, 0.024), C.skin, 0, 0.138, -0.025);
-    add(foot, cyl(0.07, 0.08, 0.2), C.skin, 0, 0.22, -0.11);
-    add(foot, ball(0.085, 20), C.skin, 0, 0.16, -0.12).scale.set(0.9, 0.8, 1.1);
-    [[0.033, -0.062, 0.19], [0.025, -0.019, 0.196], [0.023, 0.018, 0.184], [0.021, 0.051, 0.168], [0.019, 0.08, 0.149]].forEach(([r, x, z]) => {
-      add(foot, capsule(r, 0.035), C.skin, x * s, 0.086 + r, z).rotation.x = Math.PI / 2;
-      add(foot, ball(r * 0.55, 12), 0xe6b9a5, x * s, 0.086 + r * 1.75, z + r * 0.75).scale.set(1, 0.35, 1.2);
-    });
-
     const slide = new THREE.Group();
     slide.userData.live = true;
     const sole = new THREE.Group();
-    sole.scale.x = s;
+    sole.scale.set(s, 0.78, 1); // big toe toward the middle
     slide.add(sole);
     add(sole, outline(1, 1, 0.045, 0.018, 0.016), C.ink, 0, 0.063, 0);
     add(sole, outline(0.85, 0.9, 0.004, 0.004, 0.006), 0x232b27, 0, 0.085, 0);
@@ -201,31 +196,9 @@ export function createDevScene(host, { track, days, words, onDay }) {
     add(slide, strapGeo, strapMaterial);
     root.add(foot);
     world.add(slide);
-    bake(foot, true);
     bake(slide, true);
-    return { foot, slide, bends: [flex(foot), flex(slide)] };
+    return { foot, slide, bend: flex(slide) };
   });
-
-  /* ----- body ----- */
-  add(person, cyl(0.145, 0.165, 0.38), C.skin, 0, 2.28, 0.02);
-  const collar = add(person, new THREE.TorusGeometry(0.22, 0.085, 16, 40), C.hoodieDark, 0, 2.14, 0);
-  collar.rotation.x = Math.PI / 2 - 0.22;
-  const hood = add(person, ball(0.3), C.hoodieDark, 0, 1.93, -0.22);
-  hood.scale.set(1.2, 0.62, 0.45); // lies flat on his back
-  for (const s of [-1, 1]) {
-    limb(person, V(0.09 * s, 2.05, 0.3), V(0.11 * s, 1.62, 0.33), 0.009, 0xd9e2dd);
-    add(person, cyl(0.014, 0.014, 0.05), 0xb9c0c4, 0.11 * s, 1.59, 0.332);
-  }
-  const body = createBody({ add, mat, torso: person, root, skin: mat(C.skin, { roughness: 0.62 }) });
-
-  /* ----- head (pivots at the neck) ----- */
-  const { head, lids, gaze, lashes, worn } = createHead({
-    add,
-    mat,
-  });
-  head.position.set(0, 2.29, 0.03);
-  person.add(head);
-  for (const part of [head, ...lids, ...gaze, ...lashes.flat(), ...worn]) part.userData.live = true;
 
   /* ----- desk, laptop, coffee, controller ----- */
   add(set, box(4.3, 0.11, 1.3, 0.04), C.white, 0, 1.3, 1.02);
@@ -417,8 +390,31 @@ export function createDevScene(host, { track, days, words, onDay }) {
     add(set, new THREE.TubeGeometry(path, 80, 0.011, 10), cableMat);
   }
 
+  /* where things touch the floor and the desk */
+  const lone = [-1, 1].map(() => {
+    const spot = contacts([[0, 0, 0.12, 0.16, 0.42, 0.13, 0.62]], true);
+    root.add(spot);
+    return spot;
+  });
+  table.add(contacts([
+    ...[-2, 2].map((x) => [x, 0.016, 1.02 + DESK_Z, 0.1, 1.1, 0.12, 0.6]),
+    ...[-2, 2].map((x) => [x, 0.016, 1.02 + DESK_Z, 0.3, 1.2, 0.5, 0.22]),
+    [0, 0.016, 1 + DESK_Z, 4, 1, 0.8, 0.16],
+  ]));
+  set.add(contacts([
+    [0, 1.3565, 0.79, 1.04, 0.64, 0.05, 0.6], [0, 1.3565, 0.85, 1.1, 0.7, 0.22, 0.25],
+    ...[-1, 1].flatMap((s) => [[0.965 * s, 1.3565, 1.24, 0.3, 0.32, 0.05, 0.55], [0.965 * s, 1.3565, 1.24, 0.7, 0.4, 0.28, 0.22]]),
+    [-1.84, 1.3565, 1.3, 0.2, 0.2, 0.12, 0.5], [1.18, 1.3565, 0.6, 0.2, 0.2, 0.07, 0.55],
+    [1.7, 1.3565, 1.3, 0.3, 0.22, 0.1, 0.45], [0.72, 1.3565, 0.74, 0.1, 0.17, 0.04, 0.5],
+  ]));
+  chair.add(contacts([[0, 0.016, -0.08, 0.7, 0.7, 0.55, 0.3]]));
+  bed.add(contacts([
+    [0, 0.009, BED.z, 4.2, 1.8, 0.16, 0.7], [0, 0.009, BED.z + 0.1, 4.2, 1.9, 0.6, 0.25],
+    [-2, 0.009, CLOCK.z, 0.8, 0.46, 0.3, 0.28],
+  ]));
+
   /* one draw call per material for everything that stays put */
-  [...worn, ...gaze, ...clockParts, head, person, chair, bed, set].forEach((g) => bake(g));
+  [...clockParts, chair, bed, set].forEach((g) => bake(g));
 
   /* ----- light ----- */
   const sky = new THREE.HemisphereLight(0xffffff, 0xcfc6bf, 1.9);
@@ -436,6 +432,11 @@ export function createDevScene(host, { track, days, words, onDay }) {
 
   const NIGHT = { sky: new THREE.Color(0x8fb0d6), floor: new THREE.Color(0x1d2b33), moon: new THREE.Color(0xa9c4ff) };
   const DAY = { sky: new THREE.Color(0xffffff), floor: new THREE.Color(0xcfc6bf), sun: new THREE.Color(0xffffff), low: new THREE.Color(0xffa766) };
+  const lit = new Set(), hidden = [];
+  scene.traverse((o) => {
+    if (o.material?.isMeshStandardMaterial) lit.add(o.material);
+    if (o.userData.flat) hidden.push(o);
+  });
   const screenList = [screens.make, screens.claude, screens.laptop];
 
   /* ----- input ----- */
@@ -490,23 +491,29 @@ export function createDevScene(host, { track, days, words, onDay }) {
   };
 
   const lerp = THREE.MathUtils.lerp, ankle = V(0, 0, 0);
+  /* the body itself, with his look at the pointer and his breathing */
+  const stand = (p, t, awake = 0) => him.apply(p, [gazeY * 0.2, gazeX * 0.42], reduce ? 0 : Math.sin(t * 1.6) * 0.006 * awake);
   function pose(now, t) {
     const { pose: p } = now;
-    spine.position.y = p.y;
-    spine.rotation.set(p.lean, p.twist, p.roll);
-    body.apply(p);
-    feet.forEach(({ foot, bends }, i) => {
-      const [, , , pitch, yaw, bend = 0] = p.feet[i];
-      bends.forEach((b) => (b.value = bend));
+    stand(p, t);
+    feet.forEach(({ foot, bend }, i) => {
+      const [, , , pitch, yaw, toes = 0] = p.feet[i];
+      bend.value = toes;
       foot.rotation.set(pitch, yaw, 0, "YXZ");
-      ankle.set(0, 0.2, -0.11).applyEuler(foot.rotation);
-      foot.position.copy(body.sides[i].ankle).sub(ankle);
+      ankle.set(0, RIG.ankle, -0.14).applyEuler(foot.rotation);
+      foot.position.copy(him.sides[i].ankle).sub(ankle);
+    });
+    lone.forEach((spot, i) => {
+      const { x, y, z } = him.sides[i].ankle;
+      spot.position.set(x, 0.018, z);
+      spot.rotation.y = p.feet[i][4];
+      spot.material.uniforms.power.value = now.up > 0.7 ? 1 - THREE.MathUtils.smoothstep(y, RIG.ankle, RIG.ankle + 0.4) : 0;
     });
     wear(now.up > 0.86);
     const { loop, desk } = rig.layout;
     bed.position.x = nearest(0, now.cam, loop);
     table.position.x = nearest(desk, now.cam, loop);
-    worn.forEach((part) => (part.visible = now.up > 0.33));
+    him.worn.visible = now.up > 0.33;
     chair.position.z = now.chair.z;
     chair.rotation.y = now.chair.yaw;
     const under = 1 - THREE.MathUtils.smoothstep(now.up, 0.6, 0.72);
@@ -520,13 +527,15 @@ export function createDevScene(host, { track, days, words, onDay }) {
 
   function light(now) {
     const d = now.daylight, g = Math.min(1, now.golden);
-    sky.intensity = lerp(0.6 + now.evening * 0.7, 1.9, d ** 0.6); // no dark gap between moon and sun
+    sky.intensity = lerp(0.62 + now.evening * 0.6, 0.45, d ** 0.6); // no dark gap between moon and sun
+    const all = lerp(0.07 + now.evening * 0.1, 0.92, d ** 0.8);
+    lit.forEach((m) => (m.envMapIntensity = all * (m.userData.env ?? 1)));
     sky.color.lerpColors(NIGHT.sky, DAY.low, now.evening * 0.35).lerp(DAY.sky, d);
     sky.groundColor.lerpColors(NIGHT.floor, DAY.floor, d);
     const at = 2.5 * Math.round(now.cam / 2.5); // in steps, so shadows hold still as we walk
     sun.target.position.x = at;
     const moon = Math.max(0, 1 - d / 0.25), noon = Math.min(1, Math.max(0, (d - 0.25) / 0.4));
-    sun.intensity = moon * 0.95 + noon * 1.8;
+    sun.intensity = moon * 0.95 + noon * 1.7;
     if (moon > 0) {
       sun.color.copy(NIGHT.moon);
       sun.position.set(at - 3, 6.5, 5);
@@ -548,6 +557,7 @@ export function createDevScene(host, { track, days, words, onDay }) {
     camera.setViewOffset(W, H, W / 2 - cx, H / 2 - cy, W, H);
   }
 
+  const tint = new THREE.Color();
   function frameAt(t) {
     const now = day(shown);
     if (Math.abs(shown - posed) > 1e-6 || now.up < 0.3) {
@@ -569,26 +579,17 @@ export function createDevScene(host, { track, days, words, onDay }) {
     table.rotation.y = turn;
     root.position.set(rig.layout.desk + dx * cos + z * sin, 0, z * cos - dx * sin);
     root.rotation.y = yaw + extra;
-    head.rotation.set(now.pose.head[0] + gazeY * 0.22, now.pose.head[1] + gazeX * 0.45, 0, "YXZ");
-    person.position.y = -0.98 + (reduce ? 0 : Math.sin(t * 1.6) * 0.008 * awake);
+    if (awake > 0) stand(now.pose, t, awake);
     const blink = !reduce && t % 4.2 > 4.05 ? 1 : 0;
-    const shut = Math.max(blink, now.pose.lids) * 0.95;
-    lids.forEach((l) => (l.rotation.x = l.userData.rest + shut));
-    const closed = shut > 0.7;
-    gaze.forEach((g) => (g.visible = !closed));
-    lashes.forEach(([upper, meet]) => {
-      upper.visible = !closed;
-      meet.visible = closed;
-    });
-    body.sides.forEach((side, k) => side.hand.fingers.forEach((f, j) => {
-      const i = k * 4 + j;
-      const tap = reduce ? 0 : Math.max(0, Math.sin(t * 11 + i * 2.4) * Math.sin(t * 3.1 + i)) * 0.24 * awake;
-      f.rotation.x = side.curl * 1.5 + tap;
-    }));
+    him.eyes(Math.max(blink, now.pose.lids), gazeX * 0.22, gazeY * 0.12);
+    him.curl((i) => (reduce ? 0 : Math.max(0, Math.sin(t * 11 + i * 2.4) * Math.sin(t * 3.1 + i)) * 0.3 * awake));
     time.value = t;
     clock(now.hour, now.ring && !reduce, t);
     steam.rotation.y = -turn - mug.rotation.y; // face the viewer
+    const [r, g, b] = wallTint(now);
+    mirror.wall.lerp(tint.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace), reduce || t < 0.5 ? 1 : 0.12);
     renderer.shadowMap.needsUpdate = true;
+    mirror.render(renderer, scene, camera, hidden);
     renderer.render(scene, camera);
   }
 
@@ -596,11 +597,13 @@ export function createDevScene(host, { track, days, words, onDay }) {
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h);
+    mirror.resize(w, h);
     camera.aspect = w / h;
     rig = measure(host, words);
     day = createDay(rig.layout);
     bedside = day(T.rise[1] - 1e-4).pose;
     camera.updateProjectionMatrix();
+    him.pixel.value = (0.55 * 2 * Math.tan((FOV * Math.PI) / 360)) / (h * renderer.getPixelRatio());
     posed = -1;
     shown = progress();
     frameAt(last);
@@ -609,8 +612,29 @@ export function createDevScene(host, { track, days, words, onDay }) {
   ro.observe(host);
   resize();
 
+  /* If this machine can't keep up while the page scrolls, draw fewer pixels,
+     then stop mirroring the room in the floor. It never goes back up, so the
+     picture doesn't flicker between the two. */
+  const LADDER = [1, 0.78, 0.6, 0.46];
+  let rung = 0, slow = 0, seen = 0, spent = 0, ran = false;
+  const pace = (ms, moving) => {
+    if (moving && ran && ms < 1500) {
+      slow = seen ? slow * 0.94 + ms * 0.06 : ms;
+      spent += ms;
+      if (++seen > 5 && spent > 1000 && slow > 23 && rung < LADDER.length - 1) {
+        rung += 1;
+        seen = spent = 0;
+        renderer.setPixelRatio(finest * LADDER[rung]);
+        if (rung > 1) oak.uniforms.shine.value = mirror.on = 0;
+        host.dataset.detail = LADDER[rung];
+        resize();
+      }
+    }
+    ran = moving;
+  };
+
   const t0 = performance.now();
-  let before = t0;
+  let before = t0, ticked = t0;
   const loop = () => {
     const now = performance.now();
     want = progress();
@@ -618,6 +642,8 @@ export function createDevScene(host, { track, days, words, onDay }) {
     let gap = want - shown;
     gap -= Math.round(gap); // the short way round midnight
     const moving = drag !== null || Math.abs(gap) > 0.00005;
+    pace(now - ticked, moving);
+    ticked = now;
     if (moving || now - drawn > 30) {
       shown = Math.abs(gap) < 0.00005 ? want : (shown + gap * (1 - Math.exp(-(now - before) / 110)) + 1) % 1;
       if (drag === null && moving) spin *= Math.exp(-(now - before) / 400); // scrolling squares it up again
@@ -649,9 +675,11 @@ export function createDevScene(host, { track, days, words, onDay }) {
       o.geometry?.dispose();
       if (o.material) {
         o.material.map?.dispose();
+        o.material.bumpMap?.dispose();
         o.material.dispose();
       }
     });
+    [around, oakTile, mirror].forEach((t) => t.dispose());
     renderer.dispose();
     renderer.domElement.remove();
   };

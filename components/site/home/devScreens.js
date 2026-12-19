@@ -53,7 +53,7 @@ function screen(width, height, draw) {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
-  return new THREE.MeshBasicMaterial({ map });
+  return new THREE.MeshBasicMaterial({ map, toneMapped: false });
 }
 
 function cat({ ctx, dot }, x, y, r, fur) {

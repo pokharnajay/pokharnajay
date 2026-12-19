@@ -69,3 +69,11 @@ export function lens({ W, H, view }, shot, cam) {
 
 /* The copy of something at `home` that is nearest the camera. */
 export const nearest = (home, cam, loop) => home + loop * Math.round((cam - home) / loop);
+
+/* The wall's colour as the light changes: the page's own background. */
+const NIGHT = [13, 27, 20], DAWN = [252, 238, 227], DAY = [243, 247, 244];
+export function wallTint({ daylight, golden }) {
+  if (daylight < 0.4) return NIGHT;
+  const t = Math.max(0, Math.min(1, (golden - 0.1) / 0.8));
+  return DAY.map((v, i) => Math.round(v + (DAWN[i] - v) * t));
+}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { prefersReducedMotion } from "@/lib/motion";
 import { site } from "@/lib/site";
-import { TALL, WIDE, lens, measure, nearest } from "./devView";
+import { TALL, WIDE, lens, measure, nearest, wallTint } from "./devView";
 import { loopScroll } from "./loopScroll";
 
 const SHORT = {
@@ -31,10 +31,6 @@ const CAPTIONS = [
   [0.9, "Back to bed."],
   [0.978, "Asleep. The agents aren’t."],
 ];
-
-const NIGHT = [13, 27, 20], DAWN = [252, 238, 227], DAY = [243, 247, 244];
-const blend = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
-const ramp = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
 
 function Builds({ studies }) {
   return (
@@ -92,8 +88,7 @@ export default function Studio({ studies }) {
       if (!clock.current) return; // leaving the page
       hang(now, rig);
       const sky = now.daylight < 0.4 ? "night" : "day";
-      const tint = sky === "night" ? NIGHT : blend(DAY, DAWN, ramp(now.golden, 0.1, 0.9));
-      page.style.setProperty("--sky", `rgb(${tint.join(" ")})`);
+      page.style.setProperty("--sky", `rgb(${wallTint(now).join(" ")})`);
       if (root.dataset.sky !== sky) root.dataset.sky = sky;
       const minutes = Math.floor((now.hour * 60) / 5) * 5, h = Math.floor(minutes / 60);
       const time = `${h % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
@@ -124,10 +119,11 @@ export default function Studio({ studies }) {
     const board = wall.current;
     board.addEventListener("focusin", onFocus);
 
-    import("./devScene")
-      .then(({ createDevScene }) => {
+    Promise.all([import("./devScene"), fetch("/figure.bin")])
+      .then(async ([{ createDevScene, unpack }, file]) => {
+        const figure = await unpack(file);
         if (gone) return;
-        dispose = createDevScene(stage.current, { track: track.current, days: DAYS, words, onDay });
+        dispose = createDevScene(stage.current, { track: track.current, days: DAYS, words, onDay, figure });
         if (!prefersReducedMotion()) unloop = loopScroll(track.current, stage.current.parentElement, DAYS);
       })
       .catch((error) => {

@@ -1,4 +1,5 @@
 import { WALL } from "./devView";
+import { RIG } from "./devRig";
 import { createTurn, createWalk } from "./devWalk";
 
 /* One day, as a function of scroll. day(p) takes 0 → 1 and returns where he
@@ -37,9 +38,9 @@ const PARKED = DESK_Z - 0.3; // the chair, rolled back from the desk
 /* ----- poses ----- */
 const both = (f) => [f(-1), f(1)];
 const hands = {
-  side: (s) => [0.57 * s, 0.82, 0.06, 0, -1, 0.1, -s, 0, 0, 0, 0.35],
-  lap: (s) => [0.27 * s, 1.24, 0.5, -0.25 * s, -0.1, 1, 0, -1, 0, 1, 0.12],
-  keys: (s) => [0.298 * s, 1.493, 0.625, -0.2 * s, -0.1, 1, 0.06 * s, -1, 0, 1, 0],
+  side: (s) => [0.46 * s, 0.82, 0.12, 0, -1, 0.14, -s, 0, -0.3, 0.4, 0.45],
+  lap: (s) => [0.27 * s, 1.35, 0.4, -0.2 * s, -0.16, 1, 0, -1, 0, 1, 0.14],
+  keys: (s) => [0.29 * s, 1.505, 0.535, -0.2 * s, -0.1, 1, 0.06 * s, -1, 0, 1, 0],
 };
 const down = (s) => [0.3 * s, 0, -1];
 const out = (s) => [1 * s, -0.6, -0.28];
@@ -50,7 +51,7 @@ const ASLEEP = {
   feet: both((s) => [0.2 * s, 0.87, 1.565, -1.25, 0.25 * s]),
   knees: both((s) => [0.2 * s, 1, 0]),
   hands: both((s) => [0.24 * s, 1.3, 0.31, -0.8 * s, 0, 0.1, 0, 0, -1, 0.6, 0.1]),
-  elbows: both((s) => [1 * s, -0.3, -0.2]),
+  elbows: both((s) => [0.5 * s, -0.2, -1]),
   head: [0.16, -0.62], lids: 1,
 };
 /* still lying down, an arm out to the alarm clock: above it, then on it */
@@ -84,7 +85,7 @@ const SWING = {
 };
 const EDGE = {
   ...SWING, y: 0.9, z: BED.z + 0.545, yaw: 0, lean: 0.12, stance: 0.2,
-  feet: both((s) => [0.24 * s, 0.2, 0.74, 0, 0.1 * s]),
+  feet: both((s) => [0.24 * s, RIG.ankle, 0.74, 0, 0.1 * s]),
   knees: both((s) => [0.15 * s, 1, 1]),
   hands: both(hands.lap),
   elbows: both((s) => [0.9 * s, -0.5, -0.6]),
@@ -92,7 +93,7 @@ const EDGE = {
 };
 const STAND = {
   ...EDGE, y: 1.73, z: BED.z + 1.325, lean: 0.02, stance: 0.17,
-  feet: both((s) => [0.19 * s, 0.2, -0.04, 0, 0.12 * s]),
+  feet: both((s) => [0.19 * s, RIG.ankle, -0.04, 0, 0.12 * s]),
   knees: both((s) => [0.1 * s, 0.2, 1]),
   hands: both(hands.side),
   elbows: both(down),
@@ -105,17 +106,22 @@ const SIDE = -1;
 const atChair = (s) => ({ ...STAND, x: 0.84 * s, z: PARKED - 0.02, yaw: (PI / 2) * s });
 const seated = (side) => ({
   ...atChair(side), x: 0, y: 0.98, z: PARKED, lean: 0, stance: 0.22,
-  feet: both((s) => [0.32 * s, 0.2, 0.82, 0, 0.14 * s]),
+  feet: both((s) => [0.32 * s, RIG.ankle, 0.82, 0, 0.14 * s]),
   knees: both((s) => [0.25 * s, 1, 1]),
-  hands: both((s) => [0.36 * s, 1.62, 0.44, -0.15 * s, -0.1, 1, 0, -1, 0, 1, 0.15]),
-  elbows: both(out),
+  hands: both(hands.lap),
+  elbows: both((s) => [0.9 * s, -0.5, -0.6]),
 });
 const WORKING = {
   ...seated(1), z: DESK_Z, yaw: 0,
-  feet: both((s) => [0.45 * s, 0.2, 0.83, 0, 0.14 * s]),
+  feet: both((s) => [0.45 * s, RIG.ankle, 0.83, 0, 0.14 * s]),
   hands: both(hands.keys),
 };
 const BY_CHAIR = atChair(SIDE), SEATED = seated(SIDE);
+/* His hands find the keys only once the chair is in, and leave them first:
+   off the keyboard, back over the desk's edge, down to his thighs. */
+const OVER = { hands: both((s) => [0.31 * s, 1.6, 0.33, -0.18 * s, -0.12, 1, 0, -1, 0, 1, 0.16]), elbows: both((s) => [0.95 * s, -0.55, -0.45]) };
+const arms = ({ hands, elbows }) => ({ hands, elbows });
+const REST = arms(SEATED), KEYS = arms(WORKING);
 
 const mix = (a, b, t) => {
   if (typeof a === "number") return lerp(a, b, t);
@@ -143,6 +149,7 @@ const rise = (t) => {
 const sit = (t) => {
   const pose = track([[0, BY_CHAIR], [0.42, SEATED], [0.5, SEATED], [0.9, WORKING], [1, WORKING]], t);
   pose.lean += 0.5 * hump(t, 0, 0.42);
+  if (t > 0.42) Object.assign(pose, track([[0.42, REST], [0.62, REST], [0.8, OVER], [0.94, KEYS], [1, KEYS]], t));
   pose.feet.forEach((f, i) => (f[1] += 0.07 * hump(t, 0.5 + i * 0.06, 0.84 + i * 0.06)));
   return pose;
 };
@@ -218,7 +225,7 @@ export function createDay({ loop, desk, lead, shots }) {
       /* the camera walks with him, but stands back at the bed */
       cam: pose.x + lead * (1 - ease(part(p, 0.14, 0.3)) * (1 - ease(part(p, 0.805, 0.935)))),
       chair: chairAt(seat, p),
-      typing: ease(part(seat, 0.9, 1)),
+      typing: ease(part(seat, 0.94, 1)),
       daylight: daylight(p),
       golden: golden(p),
       lamp: bedLamp(p),

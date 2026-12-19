@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RIG } from "./devRig";
 
 /* Walking, built from footprints. Each print is fixed on the floor and the
    body travels over it, so a foot that is down never slides. One unit of
@@ -19,12 +20,14 @@ const PI = Math.PI;
 
 const STEP = 1.12; // about two thirds of his leg
 const DOWN = 1.24, SWING = 2 - DOWN;
-const STRIKE = -0.32, PEEL = 1.0; // the foot's pitch as it lands and as it leaves
-/* the hips' height through a step, fitted so that the knee bends as a real one
-   does: 5 degrees as the heel lands, 18 as it takes the weight, 60 in the swing */
-const HIPS = { y: 1.754, sway: 0.022, top: 0.8 };
-const LEG = 1.576; // thigh and shin, all but straight
-const ANKLE = 0.2, HEEL = -0.14, BALL = 0.24, TOES = 0.16; // the foot, measured from under the ankle
+const STRIKE = -0.32, PEEL = 0.92; // the foot's pitch as it lands and as it leaves
+/* the hips' height through a step, fitted to measured walking: the knee is all
+   but straight as the heel lands, gives 18 degrees as it takes the weight, is
+   straight again as the body passes over it, and folds to 62 in the swing */
+const HIPS = { y: 1.757, bob: 0.0336, top: 0.72, bob2: 0.006, top2: -0.05 };
+const hipsAt = (beat) => HIPS.y + HIPS.bob * Math.cos(2 * PI * (beat - HIPS.top)) + HIPS.bob2 * Math.cos(4 * PI * (beat - HIPS.top2));
+const LEG = (RIG.thigh + RIG.shin) * 0.9985; // all but straight
+const ANKLE = RIG.ankle, HEEL = -0.14, BALL = 0.24, TOES = 0.16; // the foot, measured from under the ankle
 
 /* where the ankle is, ahead of and above its place when the foot is flat,
    with the foot rolled on its heel (pitch < 0) or on the ball (pitch > 0) */
@@ -95,7 +98,7 @@ export function createWalk({ stand, points, from, look = () => 0 }) {
     const steady = n < steps;
     prints[i].push({
       at: n,
-      ...print(stand, i, p.x, p.z, lerp(from, heading(s), ease((n + 0.35) / 1.9)), steady ? 0.78 : 1, steady ? 0.05 : 0),
+      ...print(stand, i, p.x, p.z, lerp(from, heading(s), ease((n + 0.35) / 1.9)), steady ? 0.78 : 1, steady ? -0.042 : 0),
       strike: n === beats ? 0 : STRIKE,
     });
   }
@@ -107,7 +110,7 @@ export function createWalk({ stand, points, from, look = () => 0 }) {
     const peel = k ? PEEL : 0.6 * PEEL; // less of a push from a standstill
     if (beat < off) {
       const landing = here.strike * (1 - ease(part(beat, here.at, here.at + 0.21)));
-      const leaving = next ? peel * part(beat, Math.max(0, off - 0.8), off) ** 1.9 : 0;
+      const leaving = next ? peel * part(beat, Math.max(0, off - 0.56), off) ** 2.6 : 0;
       const pitch = landing + leaving, { ahead, up } = roll(pitch);
       return [here.x + ahead * Math.sin(here.yaw), up, here.z + ahead * Math.cos(here.yaw), pitch, here.yaw, Math.max(0, pitch)];
     }
@@ -133,38 +136,38 @@ export function createWalk({ stand, points, from, look = () => 0 }) {
     const full = ease(beat / 1.3) * ease((beats - beat) / 1.3); // how much of a walk it is yet
     /* +1 as the left foot lands, -1 as the right one does */
     const left = (shift) => Math.cos(PI * (beat - 1 - shift));
-    const yaw = facing(beat), sway = 0.034 * left(0.62) * full;
+    const yaw = facing(beat), sway = 0.028 * left(0.62) * full;
     const pose = {
       ...stand,
       x: at.x + sway * Math.cos(yaw),
       z: at.z - sway * Math.sin(yaw),
       yaw,
-      y: lerp(stand.y, HIPS.y + HIPS.sway * Math.cos(2 * PI * (beat - HIPS.top)), full),
+      y: lerp(stand.y, hipsAt(beat), full),
       stance: lerp(stand.stance, 0.15, full),
       hipTurn: -0.12 * left(0) * full,
       list: 0.016 * left(0.42) * full,
       twist: 0.13 * left(0.08) * full,
       roll: -0.022 * left(0.45) * full,
-      lean: stand.lean + full * (0.03 + 0.012 * Math.cos(2 * PI * (beat - 0.2))),
+      lean: stand.lean + full * (0.008 + 0.01 * Math.cos(2 * PI * (beat - 0.2))),
     };
     const glance = look(t);
     pose.head = [0.015 - (pose.lean - stand.lean) * 0.7, glance - pose.twist * 0.9];
     pose.hands = stand.hands.map((rest, i) => {
       const side = i ? 1 : -1;
-      const swing = -0.07 - 0.36 * side * left(0.1); // back as the foot on its side lands
-      const bend = 0.34 - 0.17 * side * left(0.24);
-      const out = 0.15, upper = swing, fore = swing + bend;
+      const swing = 0.06 - 0.25 * side * left(0.06); // back as the foot on its side lands, further forward than back
+      const bend = 0.27 - 0.12 * side * left(0.2); // and all but straight there
+      const out = 0.09, upper = swing, fore = swing + bend;
       const hand = [
-        (0.4 + out * 1.16) * side,
-        1.96 - 0.61 * Math.cos(upper) * 0.985 - 0.64 * Math.cos(fore) * 0.985,
-        -0.01 + 0.61 * Math.sin(upper) + 0.64 * Math.sin(fore),
-        0, -Math.cos(fore), Math.sin(fore), -side, 0, -0.25, 0, 0.42,
+        (RIG.shoulder[0] + out * 1.1) * side,
+        RIG.shoulder[1] - (RIG.upper * Math.cos(upper) + RIG.fore * Math.cos(fore)) * 0.985,
+        RIG.shoulder[2] + RIG.upper * Math.sin(upper) + RIG.fore * Math.sin(fore),
+        0, -Math.cos(fore + 0.12), Math.sin(fore + 0.12), -side, 0, -0.45, 0.6, 0.5,
       ];
       return rest.map((v, k) => lerp(v, hand[k], full));
     });
     settle(pose, [footAt(0, beat), footAt(1, beat)]);
     pose.feet.forEach(([x, y, z], i) => { // never so high that a foot comes off its print
-      const side = i ? 1 : -1, across = x - side * pose.stance * Math.cos(pose.hipTurn), ahead = z + 0.03 + side * pose.stance * Math.sin(pose.hipTurn);
+      const side = i ? 1 : -1, across = x - side * RIG.hip[0] * Math.cos(pose.hipTurn), ahead = z - RIG.hip[2] + side * RIG.hip[0] * Math.sin(pose.hipTurn);
       pose.y = Math.min(pose.y, y - side * pose.list + Math.sqrt(LEG * LEG - across * across - ahead * ahead));
     });
     return pose;
