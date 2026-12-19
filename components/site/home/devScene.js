@@ -78,14 +78,31 @@ export function createDevScene(host) {
     world.add(caster);
   }
 
-  /* ----- legs and sneakers ----- */
+  /* ----- legs, and feet in slides ----- */
   add(world, box(0.82, 0.3, 0.55, 0.14), C.jeans, 0, 0.98, -0.02);
   for (const s of [-1, 1]) {
-    const hip = V(0.24 * s, 0.98, 0.02), knee = V(0.42 * s, 0.98, 0.72), ankle = V(0.45 * s, 0.22, 0.82);
+    const hip = V(0.24 * s, 0.98, 0.02), knee = V(0.42 * s, 0.98, 0.72), ankle = V(0.45 * s, 0.36, 0.82);
     limb(world, hip, knee, 0.17, mat(C.jeans));
     limb(world, knee, ankle, 0.135, mat(C.jeans));
-    add(world, box(0.27, 0.16, 0.46, 0.08), C.white, 0.45 * s, 0.13, 0.94);
-    add(world, box(0.29, 0.06, 0.48, 0.03), C.green, 0.45 * s, 0.04, 0.94);
+
+    /* bare foot in a slide: flat sole, one wide strap, toes out front */
+    const foot = new THREE.Group();
+    foot.position.set(0.45 * s, 0, 0.94);
+    foot.rotation.y = 0.14 * s;
+    add(foot, box(0.29, 0.075, 0.56, 0.035), C.ink, 0, 0.038, 0.01);
+    add(foot, box(0.25, 0.02, 0.51, 0.009), C.metal, 0, 0.08, 0.01);
+    add(foot, cyl(0.07, 0.08, 0.2), C.skin, 0, 0.2, -0.11);
+    add(foot, box(0.2, 0.09, 0.36, 0.045), C.skin, 0, 0.13, -0.005);
+    [0.036, 0.029, 0.027, 0.025, 0.022].forEach((r, i) => {
+      add(foot, ball(r), C.skin, (-0.066 + i * 0.038) * s, 0.09 + r * 0.8, 0.2 - i * 0.013).scale.z = 1.35;
+    });
+    for (const [wide, high, deep, z, color] of [[0.148, 0.145, 0.19, -0.04, C.ink], [0.152, 0.149, 0.035, 0.038, C.green]]) {
+      const arch = new THREE.Shape();
+      arch.absellipse(0, 0, wide, high, 0, Math.PI, false);
+      arch.absellipse(0, 0, wide - 0.028, high - 0.028, Math.PI, 0, true);
+      add(foot, new THREE.ExtrudeGeometry(arch, { depth: deep, bevelEnabled: false, curveSegments: 32 }), color, 0, 0.082, z);
+    }
+    world.add(foot);
   }
 
   /* ----- body ----- */
