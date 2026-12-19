@@ -91,7 +91,7 @@ function hairline(x, z) {
 }
 
 function paintSkin() {
-  const W = 1536, H = 768;
+  const W = 1024, H = 512;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -160,7 +160,7 @@ function paintSkin() {
 }
 
 function sculpt(deform) {
-  const geo = new THREE.SphereGeometry(1, 220, 180);
+  const geo = new THREE.SphereGeometry(1, 150, 120);
   const p = geo.attributes.position;
   const v = new THREE.Vector3(), out = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
@@ -224,7 +224,7 @@ function strands(from, clumps, perClump) {
       const centre = new THREE.Vector3(), v = new THREE.Vector3();
       for (let j = 0; j < pos.count; j++) {
         const u = Math.floor(j / 5) / 12;
-        curve.getPointAt(u, centre);
+        if (j % 5 === 0) curve.getPointAt(u, centre);
         v.fromBufferAttribute(pos, j).sub(centre).multiplyScalar(1 - 0.93 * u * u).add(centre);
         pos.setXYZ(j, v.x, v.y, v.z);
       }
@@ -248,8 +248,8 @@ export function createHead({ add, mat }) {
 
   add(face, sculpt(shape), mat(0xffffff, { map: paintSkin(), roughness: 0.62 }));
   add(face, sculpt(quiff), mat(0x130f0e, { roughness: 0.75 }));
-  add(face, strands(5, 100, 7), mat(0x161110, { roughness: 0.42 }));
-  add(face, strands(311, 34, 4), mat(0x2e231d, { roughness: 0.4 }));
+  add(face, strands(5, 100, 7), mat(0x161110, { roughness: 0.42 })).castShadow = false;
+  add(face, strands(311, 34, 4), mat(0x2e231d, { roughness: 0.4 })).castShadow = false;
 
   if (BEARD) face.add(stubble(mat(0x17100d, { roughness: 0.7 })));
 
@@ -268,6 +268,7 @@ export function createHead({ add, mat }) {
   const flap = new THREE.ExtrudeGeometry(outline, {
     depth: 0.014, curveSegments: 20, bevelEnabled: true, bevelThickness: 0.007, bevelSize: 0.006, bevelSegments: 4,
   }).translate(0, 0, -0.007).rotateY(-Math.PI / 2);
+  const worn = []; // what he takes off to sleep
   for (const s of [-1, 1]) {
     const ear = new THREE.Group();
     ear.position.set(0.31 * s, -0.035, -0.015);
@@ -279,29 +280,35 @@ export function createHead({ add, mat }) {
     add(ear, new THREE.SphereGeometry(1, 20, 16), deep, 0.011 * s, 0, -0.004).scale.set(0.006, 0.034, 0.022);
     add(ear, new THREE.SphereGeometry(0.011, 16, 12), skin, 0.014 * s, -0.016, 0.024);
     /* AirPod: bud in the ear, stem running down toward the mouth */
-    add(ear, new THREE.SphereGeometry(1, 28, 20), pod, 0.03 * s, -0.006, 0.006).scale.set(0.022, 0.025, 0.028);
+    const bud = new THREE.Group();
+    ear.add(bud);
+    worn.push(bud);
+    add(bud, new THREE.SphereGeometry(1, 28, 20), pod, 0.03 * s, -0.006, 0.006).scale.set(0.022, 0.025, 0.028);
     const from = p(0.036, -0.012, 0.014), to = p(0.04, -0.108, 0.052);
     const d = to.clone().sub(from);
-    const stem = add(ear, new THREE.CylinderGeometry(0.0098, 0.0088, d.length(), 16), pod);
+    const stem = add(bud, new THREE.CylinderGeometry(0.0098, 0.0088, d.length(), 16), pod);
     stem.position.copy(from).addScaledVector(d, 0.5);
     stem.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
-    add(ear, new THREE.SphereGeometry(0.0098, 16, 12), pod, from.x, from.y, from.z);
-    add(ear, new THREE.SphereGeometry(0.009, 16, 12), metal, to.x, to.y, to.z);
-    add(ear, new THREE.SphereGeometry(1, 16, 12), grille, 0.051 * s, 0, 0.01).scale.set(0.0025, 0.012, 0.006);
+    add(bud, new THREE.SphereGeometry(0.0098, 16, 12), pod, from.x, from.y, from.z);
+    add(bud, new THREE.SphereGeometry(0.009, 16, 12), metal, to.x, to.y, to.z);
+    add(bud, new THREE.SphereGeometry(1, 16, 12), grille, 0.051 * s, 0, 0.01).scale.set(0.0025, 0.012, 0.006);
     face.add(ear);
   }
 
   /* eyes: white, brown iris, pupil, a catch of light, and two lids */
-  const lids = [];
+  const lids = [], gaze = [], lashes = [];
   const white = mat(0xede7e2, { roughness: 0.25 });
   const iris = mat(0x2c190e, { roughness: 0.15 });
   for (const s of [-1, 1]) {
     const eye = new THREE.Group();
     eye.position.set(0.113 * s, 0.028, 0.283);
     add(eye, new THREE.SphereGeometry(0.04, 32, 24), white);
-    add(eye, new THREE.SphereGeometry(0.0205, 24, 18), iris, 0, -0.001, 0.0262);
-    add(eye, new THREE.SphereGeometry(0.0092, 16, 12), mat(0x070504, { roughness: 0.1 }), 0, -0.001, 0.0404);
-    add(eye, new THREE.SphereGeometry(0.0035, 10, 8), mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 1 }), 0.007 * s, 0.007, 0.0465);
+    const open = new THREE.Group(); // gone when the lids shut
+    eye.add(open);
+    gaze.push(open);
+    add(open, new THREE.SphereGeometry(0.0205, 24, 18), iris, 0, -0.001, 0.0262);
+    add(open, new THREE.SphereGeometry(0.0092, 16, 12), mat(0x070504, { roughness: 0.1 }), 0, -0.001, 0.0404);
+    add(open, new THREE.SphereGeometry(0.0035, 10, 8), mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 1 }), 0.007 * s, 0.007, 0.0465);
     const lid = (rest, size) => {
       const l = add(eye, new THREE.SphereGeometry(0.0438, 32, 16, 0, Math.PI * 2, 0, size), skin);
       l.rotation.x = l.userData.rest = rest;
@@ -311,12 +318,17 @@ export function createHead({ add, mat }) {
     lids.push(lid(0.4, Math.PI * 0.34));
     lid(Math.PI - 0.1, Math.PI * 0.32);
     /* lash line */
-    add(eye, new THREE.TorusGeometry(0.034, 0.0036, 8, 28, Math.PI * 0.8), mat(0x1c120e), 0, 0.0065, 0.0335).rotation.z = Math.PI * 0.1;
+    const lash = add(eye, new THREE.TorusGeometry(0.034, 0.0036, 8, 28, Math.PI * 0.8), mat(0x1c120e), 0, 0.0065, 0.0335);
+    lash.rotation.z = Math.PI * 0.1;
+    lashes.push(lash);
     eye.scale.set(1.24, 1.04, 1.08);
     face.add(eye);
   }
 
   /* thin rectangular glasses */
+  const specs = new THREE.Group();
+  face.add(specs);
+  worn.push(specs);
   const rrect = (p, w, h, r) => {
     p.moveTo(-w / 2 + r, -h / 2);
     p.lineTo(w / 2 - r, -h / 2);
@@ -336,7 +348,7 @@ export function createHead({ add, mat }) {
   const glass = mat(0xdfeee8, { transparent: true, opacity: 0.08, roughness: 0.02, depthWrite: false });
   const bar = (a, b, r) => {
     const d = b.clone().sub(a);
-    const m = add(face, new THREE.CylinderGeometry(r, r, d.length(), 10), frame);
+    const m = add(specs, new THREE.CylinderGeometry(r, r, d.length(), 10), frame);
     m.position.copy(a).addScaledVector(d, 0.5);
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
   };
@@ -346,7 +358,7 @@ export function createHead({ add, mat }) {
     lens.rotation.y = 0.2 * s;
     add(lens, rimGeo, frame);
     add(lens, lensGeo, glass, 0, 0, 0.006).castShadow = false;
-    face.add(lens);
+    specs.add(lens);
     const hinge = new THREE.Vector3(0.224 * s, 0.048, 0.374);
     const temple = new THREE.Vector3(0.326 * s, 0.045, 0.16);
     bar(hinge, temple, 0.006);
@@ -354,5 +366,5 @@ export function createHead({ add, mat }) {
   }
   bar(new THREE.Vector3(-0.018, 0.042, 0.417), new THREE.Vector3(0.018, 0.042, 0.417), 0.0055);
 
-  return { head, lids };
+  return { head, lids, gaze, lashes, worn };
 }

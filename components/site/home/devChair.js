@@ -28,7 +28,7 @@ export function createChair({ add, mat, box, cyl }) {
   const soft = mat(0x1d2023, { roughness: 0.85 });
   const V = (p) => new THREE.Vector3(...p);
   const tube = (points, r, closed = false) =>
-    add(chair, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(V), closed), points.length * 12, r, 14, closed), frame);
+    add(chair, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(V), closed), points.length * 7, r, 10, closed), frame);
   const joint = (p, r) => add(chair, new THREE.SphereGeometry(r, 16, 12), frame, ...p);
 
   /* a framed mesh panel described by surface(u, v), each 0 → 1 */

@@ -1,36 +1,86 @@
 /* ============================================================
-   Homepage: one screen. Words on the left, the desk in 3D on
-   the right.
+   Homepage: one pinned screen. Words on the left, a day in 3D
+   on the right; scrolling moves the day along. The scene sets
+   --sky and data-sky as night turns to day and back.
    ============================================================ */
-.studio {
-  display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
-  align-items: center; gap: 24px 40px;
-  min-height: calc(100svh - 68px); padding-top: 20px; padding-bottom: 24px;
-}
+.studio { --sky: var(--night); background: var(--sky); color: var(--ink-2); transition: background-color .5s; }
+.s-track { position: relative; height: 720vh; }
+.s-pin { position: sticky; top: 68px; height: calc(100svh - 68px); min-height: 520px; overflow: hidden; }
+.s-stage { position: absolute; inset: 0; cursor: grab; touch-action: pan-y; user-select: none; }
+.s-stage:active { cursor: grabbing; }
+.s-stage canvas { position: absolute; inset: 0; animation: stageIn .8s var(--ease-out) both; }
+@keyframes stageIn { from { opacity: 0; } }
+
+.s-front { position: relative; height: 100%; display: flex; align-items: center; pointer-events: none; }
+.s-copy { width: 37%; pointer-events: auto; }
 .s-title {
-  font-size: clamp(36px, min(4.4vw, 7.4vh), 62px); line-height: 1.02; letter-spacing: -0.04em;
+  font-size: clamp(36px, min(4.2vw, 7.4vh), 70px); line-height: 1.02; letter-spacing: -0.04em;
   font-weight: 600; font-variation-settings: "wdth" 86; color: var(--ink); text-wrap: balance;
 }
 .s-line { margin-top: 18px; font-size: 18px; max-width: 42ch; }
 .s-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
 .s-builds-title { margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--rule); font-size: 15px; font-weight: 600; color: var(--ink); }
-.s-builds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; margin-top: 6px; }
+.s-builds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; margin-top: 6px; list-style: none; }
 .s-builds a { display: block; padding: 7px 0; font-size: 15px; color: var(--graphite); transition: color .2s; }
 .s-builds a:hover { color: var(--jade); }
+.s-below { display: none; }
 
-.s-stage { position: relative; align-self: stretch; min-height: 480px; cursor: grab; touch-action: pan-y; user-select: none; }
-.s-stage:active { cursor: grabbing; }
-.s-stage canvas { position: absolute; inset: 0; animation: stageIn .6s var(--ease-out) both; }
-.s-stage > img { margin: auto; max-height: 70vh; width: auto; border-radius: 24px; }
-@keyframes stageIn { from { opacity: 0; } }
+.s-time {
+  position: absolute; right: var(--gutter); bottom: 22px; left: calc(37% + 24px);
+  display: flex; align-items: baseline; justify-content: center; gap: 14px;
+  font-size: 15px; color: var(--graphite);
+}
+.s-clock { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.studio[data-started="true"] .s-hint { display: none; }
+.s-actions.is-called .btn-primary { animation: called 1.1s var(--ease-out); }
+@keyframes called { from { outline: 3px solid var(--signal); outline-offset: 0; } to { outline: 3px solid transparent; outline-offset: 16px; } }
+
+.s-title, .s-line, .s-clock, .s-time, .s-builds-title, .s-builds a,
+.nav, .nav .brand, .nav .nav-links a, .nav .nav-status { transition: color .35s, background-color .35s, border-color .35s; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .studio[data-sky="night"] { color: var(--night-muted); }
+  .studio[data-sky="night"] :is(.s-title, .s-clock, .s-builds-title) { color: #fff; }
+  .studio[data-sky="night"] .s-line { color: #c9d6ce; }
+  .studio[data-sky="night"] .s-time, .studio[data-sky="night"] .s-builds a { color: var(--night-muted); }
+  .studio[data-sky="night"] .s-builds a:hover { color: #fff; }
+  .studio[data-sky="night"] .s-builds-title { border-color: var(--night-rule); }
+  .studio[data-sky="night"] .btn-ghost { background: transparent; border-color: #4a6256; color: #fff; }
+  .studio[data-sky="night"] .btn-primary { background: var(--signal); color: var(--night); box-shadow: none; }
+
+  body:has(.studio[data-sky="night"]) { background: var(--night); }
+  body:has(.studio[data-sky="night"]) .nav { background: rgba(13,27,20,.97); }
+  body:has(.studio[data-sky="night"]) .nav.is-scrolled { border-bottom-color: var(--night-rule); }
+  body:has(.studio[data-sky="night"]) .nav .brand { color: #fff; }
+  body:has(.studio[data-sky="night"]) .nav .brand-mark { background: #fff; color: var(--night); }
+  body:has(.studio[data-sky="night"]) .nav :is(.nav-links a, .nav-status) { color: #c9d6ce; }
+  body:has(.studio[data-sky="night"]) .nav .nav-links a:hover { color: var(--night); }
+  body:has(.studio[data-sky="night"]) .nav .nav-toggle span { background: #fff; }
+}
 
 @media (max-width: 900px) {
-  .studio { grid-template-columns: minmax(0, 1fr); min-height: 0; padding-top: 32px; }
-  /* On phones the desk sits right under the intro, not below the lists. */
-  .studio { gap: 0; }
-  .s-copy { display: contents; }
-  .s-stage { order: 1; min-height: 0; height: min(92vw, 520px); }
-  .s-actions { order: 2; margin-top: 8px; }
-  .s-builds-title, .s-builds { order: 3; }
+  .s-front { display: block; padding-top: 24px; }
+  .s-copy { width: auto; }
+  .s-title { font-size: clamp(30px, 8.2vw, 44px); }
+  .s-line { margin-top: 12px; font-size: 16px; line-height: 1.5; }
+  .s-actions { margin-top: 16px; }
+  .s-beside { display: none; }
+  .s-below { display: block; padding-bottom: 40px; }
+  .s-below .s-builds-title { margin-top: 24px; }
+  .s-time { left: var(--gutter); bottom: 14px; font-size: 14px; gap: 10px; flex-wrap: wrap; }
 }
 @media (max-width: 420px) { .s-actions .btn { flex: 1; } }
+
+/* No motion, or no WebGL: one still screen, at the desk in daylight. */
+.studio.is-still { background: var(--paper); }
+.is-still .s-track { height: auto; }
+.is-still .s-pin { position: relative; top: 0; }
+.is-still .s-stage { display: grid; place-items: center end; padding-right: 8%; }
+.is-still .s-stage > img { max-height: 70vh; width: auto; border-radius: 24px; }
+@media (max-width: 900px) { .is-still .s-stage > img { display: none; } .is-still .s-pin { height: auto; min-height: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .studio { background: var(--paper); }
+  .s-track { height: auto; }
+  .s-pin { position: relative; top: 0; }
+  .s-time { display: none; }
+}

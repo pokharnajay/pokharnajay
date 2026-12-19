@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-/* The body under the head: hoodie torso and sleeves with fabric folds, hands
-   with jointed fingers that type, and jeans. */
+/* The body under the head: hoodie torso, sleeves and jeans with fabric folds,
+   and hands with jointed fingers. Arms and legs are posed by two-bone IK, so
+   the same figure can lie, run and sit. */
 
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const bump = (u, at, width) => Math.exp(-(((u - at) / width) ** 2));
 
 /* A tube through `points` whose radius follows radius(u), u running 0 → 1. */
@@ -31,7 +32,7 @@ const stops = (list) => (u) => {
 };
 
 /* Grain for cloth and denim, used as a bump map. */
-function weave(repeat, twill) {
+export function weave(repeat, twill) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext("2d");
@@ -111,44 +112,166 @@ function hand({ add, skin, nail }, s) {
   return { group, fingers };
 }
 
-export function createBody({ add, mat, person, world, skin }) {
-  const cloth = mat(0x1b211e, { roughness: 0.96, bumpMap: weave(9, false), bumpScale: 1.6 });
+/* A sleeve or trouser leg: a tube whose centre line can move every frame.
+   radius(u, a, bend) gives the cloth's shape, folds included. */
+function cloth(add, parent, material, count, radius, along = 72, around = 26) {
+  const row = around + 1;
+  const position = new Float32Array((along + 1) * row * 3), normal = new Float32Array(position.length);
+  const uv = new Float32Array((along + 1) * row * 2), index = [];
+  for (let j = 0; j <= along; j++) {
+    for (let i = 0; i <= around; i++) {
+      uv.set([j / along, i / around], (j * row + i) * 2);
+      if (j < along && i < around) {
+        const a = j * row + i, b = a + row;
+        index.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(position, 3));
+  geo.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  const mesh = add(parent, geo, material);
+  mesh.frustumCulled = false;
+  mesh.userData.live = true;
+
+  const points = Array.from({ length: count }, () => V());
+  const curve = new THREE.CatmullRomCurve3(points);
+  const centre = V(), tangent = V(), n = V();
+  const ring = new Float32Array(row), next = new Float32Array(row);
+  /* `b` is the normal of the plane the limb bends in: a steady frame. */
+  const update = (b, bend) => {
+    for (let i = 0; i <= around; i++) next[i] = radius(0, (i / around) * Math.PI * 2, bend);
+    for (let j = 0; j <= along; j++) {
+      const u = j / along;
+      curve.getPoint(u, centre);
+      curve.getPoint(Math.min(1, u + 0.01), tangent);
+      curve.getPoint(Math.max(0, u - 0.01), n);
+      const step = tangent.distanceTo(n) / (Math.min(1, u + 0.01) - Math.max(0, u - 0.01)) / along;
+      tangent.sub(n).normalize();
+      n.crossVectors(b, tangent).normalize();
+      ring.set(next);
+      for (let i = 0; i <= around; i++) {
+        const a = (i / around) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+        next[i] = radius(Math.min(1, (j + 1) / along), a, bend);
+        const r = ring[i], slope = (next[i] - r) / step, k = (j * row + i) * 3;
+        for (let d = 0; d < 3; d++) {
+          const out = c * n.getComponent(d) + s * b.getComponent(d);
+          position[k + d] = centre.getComponent(d) + out * r;
+          normal[k + d] = out - slope * tangent.getComponent(d);
+        }
+      }
+    }
+    geo.attributes.position.needsUpdate = geo.attributes.normal.needsUpdate = true;
+  };
+  return { points, update };
+}
+
+/* Two bones from `from` toward `to`, the joint pushed toward `pole`.
+   Writes the joint and the reached end; returns how bent the limb is, 0 → 1. */
+const line = V(), side = V();
+function reach(from, to, pole, l1, l2, joint, end, plane) {
+  line.subVectors(to, from);
+  const d = Math.min(line.length(), (l1 + l2) * 0.999);
+  line.normalize();
+  end.copy(from).addScaledVector(line, d);
+  plane.crossVectors(line, pole).normalize();
+  side.crossVectors(plane, line);
+  const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+  joint.copy(from).addScaledVector(line, along).addScaledVector(side, Math.sqrt(Math.max(0, l1 * l1 - along * along)));
+  return 1 - d / (l1 + l2);
+}
+
+/* `root` stands at the hips' spot on the floor, facing +z; `torso` carries
+   everything above the hips in seated coordinates (hips at y 0.98). */
+export function createBody({ add, mat, torso, root, skin }) {
+  const hoodie = mat(0x1b211e, { roughness: 0.96, bumpMap: weave(9, false), bumpScale: 1.6 });
   const rib = mat(0x121714, { roughness: 1 });
   const denim = mat(0x3b5270, { roughness: 0.9, bumpMap: weave(7, true), bumpScale: 2 });
   const nail = mat(0xe4b3a2, { roughness: 0.3 });
-  const fingers = [];
 
-  add(person, torsoGeometry(), cloth);
-  add(person, new THREE.TorusGeometry(0.38, 0.035, 16, 64), rib, 0, 1.03, 0).rotation.x = Math.PI / 2;
-  person.children[person.children.length - 1].scale.y = 0.68;
+  add(torso, torsoGeometry(), hoodie);
+  const hem = add(torso, new THREE.TorusGeometry(0.38, 0.035, 16, 64), rib, 0, 1.03, 0);
+  hem.rotation.x = Math.PI / 2;
+  hem.scale.y = 0.68;
 
-  for (const s of [-1, 1]) {
-    const arm = [V(0.4 * s, 1.96, -0.01), V(0.64 * s, 1.76, 0.03), V(0.73 * s, 1.52, 0.19), V(0.54 * s, 1.475, 0.42), V(0.315 * s, 1.49, 0.585)];
-    const width = stops([0.155, 0.142, 0.128, 0.098, 0.064]);
-    add(person, sweep(arm, (u, a) => width(u)
-      * (1 + 0.075 * Math.sin(u * 75 + Math.sin(a) * 2) * bump(u, 0.53, 0.1) + 0.06 * Math.sin(u * 110 + a) * bump(u, 0.9, 0.06)), 120, 32), cloth);
-    add(person, new THREE.SphereGeometry(0.157, 32, 24), cloth, 0.4 * s, 1.955, -0.01);
-    /* ribbed cuff */
-    const end = arm[4], dir = end.clone().sub(arm[3]).normalize();
-    const cuff = sweep([end.clone().addScaledVector(dir, -0.045), end.clone().addScaledVector(dir, 0.03)],
-      (u, a) => 0.064 * (1 + 0.05 * Math.sin(a * 10)), 8, 40);
-    add(person, cuff, rib);
+  const pelvis = new THREE.Group();
+  root.add(pelvis);
+  add(pelvis, new THREE.SphereGeometry(1, 40, 28), denim, 0, 0.01, -0.04).scale.set(0.37, 0.17, 0.26);
 
+  const sleeve = stops([0.155, 0.142, 0.128, 0.098, 0.064]);
+  const girth = stops([0.19, 0.165, 0.148, 0.136, 0.128, 0.134]);
+  const cuffGeo = sweep([V(0, 0, -0.045), V(0, 0, 0.03)], (u, a) => 0.064 * (1 + 0.05 * Math.sin(a * 10)), 8, 40);
+
+  const sides = [-1, 1].map((s) => {
+    const arm = cloth(add, torso, hoodie, 5, (u, a, bend) => sleeve(u)
+      * (1 + (0.02 + 0.16 * bend) * Math.sin(u * 75 + Math.sin(a) * 2) * bump(u, 0.5, 0.1) + 0.06 * Math.sin(u * 110 + a) * bump(u, 0.9, 0.06)));
+    add(torso, new THREE.SphereGeometry(0.157, 32, 24), hoodie, 0.4 * s, 1.955, -0.01);
+    const cuff = add(torso, cuffGeo, rib);
+    cuff.userData.live = true;
     const h = hand({ add, skin, nail }, s);
-    h.group.position.set(0.298 * s, 1.493, 0.625);
-    h.group.rotation.set(0.1, -0.2 * s, -0.06 * s);
-    person.add(h.group);
-    fingers.push(...h.fingers);
+    h.group.userData.live = true;
+    torso.add(h.group);
 
-    /* jeans: thigh, knee folds, calf, hem */
-    const leg = [V(0.22 * s, 0.98, -0.03), V(0.34 * s, 0.99, 0.36), V(0.42 * s, 0.965, 0.71), V(0.445 * s, 0.67, 0.78), V(0.45 * s, 0.36, 0.8), V(0.45 * s, 0.15, 0.805)];
-    const girth = stops([0.19, 0.165, 0.148, 0.136, 0.128, 0.134]);
-    add(world, sweep(leg, (u, a) => girth(u)
-      * (1 + 0.055 * Math.sin(u * 80 + a) * bump(u, 0.5, 0.07) + 0.07 * Math.sin(u * 120 + a) * bump(u, 0.91, 0.06)), 120, 32), denim);
-    add(world, new THREE.TorusGeometry(0.13, 0.011, 10, 40), denim, 0.45 * s, 0.15, 0.805).rotation.x = Math.PI / 2;
-    add(world, new THREE.SphereGeometry(0.19, 32, 24), denim, 0.22 * s, 0.98, -0.03);
-  }
-  add(world, new THREE.SphereGeometry(1, 40, 28), denim, 0, 0.99, -0.04).scale.set(0.37, 0.17, 0.26);
+    const leg = cloth(add, root, denim, 6, (u, a, bend) => girth(u)
+      * (1 + (0.015 + 0.16 * bend) * Math.sin(u * 80 + a) * bump(u, 0.4, 0.07) + 0.07 * Math.sin(u * 120 + a) * bump(u, 0.91, 0.06)));
+    const turnUp = add(root, new THREE.TorusGeometry(0.13, 0.011, 10, 40), denim);
+    turnUp.userData.live = true;
+    const hip = add(root, new THREE.SphereGeometry(0.19, 32, 24), denim);
+    hip.userData.live = true;
+    return { s, arm, cuff, hand: h, leg, turnUp, hip, elbow: V(), wrist: V(), knee: V(), ankle: V() };
+  });
 
-  return { fingers };
+  const shoulder = V(), target = V(), pole = V(), plane = V(), dir = V(), up = V(0, 0, 1);
+  const x = V(), y = V(), basis = new THREE.Matrix4();
+
+  /* pose.hands[i]: wrist xyz, pointing xyz, palm xyz, how fixed the wrist is, curl
+     pose.feet[i]: ankle xyz, pitch, yaw */
+  const apply = (pose) => {
+    pelvis.position.y = pose.y;
+    sides.forEach((p, i) => {
+      const { s } = p;
+      /* arm */
+      const h = pose.hands[i];
+      shoulder.set(0.4 * s, 1.96, -0.01);
+      target.fromArray(h);
+      let bend = reach(shoulder, target, pole.fromArray(pose.elbows[i]), 0.61, 0.64, p.elbow, p.wrist, plane);
+      dir.subVectors(p.wrist, p.elbow).normalize();
+      const a = p.arm.points;
+      a[0].copy(shoulder);
+      a[1].lerpVectors(shoulder, p.elbow, 0.52);
+      a[1].x += 0.06 * s;
+      a[2].copy(p.elbow).lerp(target.lerpVectors(shoulder, p.wrist, 0.5), 0.08);
+      a[3].lerpVectors(p.elbow, p.wrist, 0.5);
+      a[4].copy(p.wrist).addScaledVector(dir, -0.04);
+      p.arm.update(plane, bend);
+      p.cuff.position.copy(a[4]);
+      p.cuff.quaternion.setFromUnitVectors(up, dir);
+      target.set(h[3], h[4], h[5]).normalize();
+      dir.lerp(target, h[9]).normalize();
+      y.set(-h[6], -h[7], -h[8]).addScaledVector(dir, dir.x * h[6] + dir.y * h[7] + dir.z * h[8]).normalize();
+      x.crossVectors(y, dir);
+      p.hand.group.position.copy(p.wrist);
+      p.hand.group.quaternion.setFromRotationMatrix(basis.makeBasis(x, y, dir));
+      p.curl = h[10];
+
+      /* leg */
+      p.hip.position.set(pose.stance * s, pose.y, -0.03);
+      target.fromArray(pose.feet[i]);
+      bend = reach(p.hip.position, target, pole.fromArray(pose.knees[i]), 0.82, 0.76, p.knee, p.ankle, plane);
+      dir.subVectors(p.ankle, p.knee).normalize();
+      const l = p.leg.points;
+      l[0].copy(p.hip.position);
+      l[1].lerpVectors(p.hip.position, p.knee, 0.47);
+      l[2].copy(p.knee).lerp(target.lerpVectors(p.hip.position, p.ankle, 0.5), 0.06);
+      l[3].lerpVectors(p.knee, p.ankle, 0.37);
+      l[4].lerpVectors(p.knee, p.ankle, 0.74);
+      l[5].copy(p.ankle).addScaledVector(dir, 0.05);
+      p.leg.update(plane, bend);
+      p.turnUp.position.copy(l[5]);
+      p.turnUp.quaternion.setFromUnitVectors(up, dir);
+    });
+  };
+  return { sides, apply };
 }

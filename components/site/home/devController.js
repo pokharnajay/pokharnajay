@@ -181,7 +181,7 @@ export function createController({ add, mat, cyl, box }) {
   const clear = mat(0xcfd3db, { roughness: 0.08 });
   const blue = new THREE.MeshBasicMaterial({ color: PS_BLUE });
 
-  add(pad, meshFrom(shell, [-0.6, -0.01, -0.3], [0.6, 0.3, 0.45], 0.0085), shellMaterial());
+  add(pad, meshFrom(shell, [-0.6, -0.01, -0.3], [0.6, 0.3, 0.45], 0.0115), shellMaterial());
 
   /* stands a control on the surface, tilted to match it */
   const mount = (x, z, lift = 0) => {

@@ -5,11 +5,15 @@ import { createController } from "./devController";
 import { createBody } from "./devBody";
 import { createConsole } from "./devConsole";
 import { createChair } from "./devChair";
+import { createBed } from "./devBed";
+import { bake } from "./devBake";
+import { day, DESK_Z } from "./devDay";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
-/* A stylised developer at a desk, built from primitives (no model download).
-   Head follows the pointer, hands type, the coffee
-   steams, and dragging turns the whole scene. */
+/* A stylised developer living one day on a round platform, built from
+   primitives (no model download). Scroll drives the day (devDay.js): asleep,
+   up, a run to the desk, work, and back to bed. At the desk his head follows
+   the pointer; dragging turns the platform. */
 
 const C = {
   skin: 0xdaab8c, hoodie: 0x18201c, hoodieDark: 0x0f1612,
@@ -17,7 +21,7 @@ const C = {
   white: 0xf6f8f7, jeans: 0x3d5268, metal: 0x2a3630, coffee: 0x4a2b18,
 };
 
-export function createDevScene(host) {
+export function createDevScene(host, { track, copy, onDay }) {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
@@ -60,11 +64,24 @@ export function createDevScene(host) {
   };
 
   /* ----- platform ----- */
-  const platform = add(world, cyl(2.5, 2.6, 0.14, 72), C.wash, 0, -0.07, 0);
-  platform.castShadow = false;
+  add(world, cyl(3.4, 3.5, 0.14, 96), C.wash, 0, -0.07, 0).castShadow = false;
+  const set = new THREE.Group(); // the desk and what stands on it
+  set.position.z = DESK_Z;
+  world.add(set);
 
-  /* ----- chair ----- */
-  world.add(createChair({ add, mat, box, cyl }));
+  const chair = createChair({ add, mat, box, cyl });
+  world.add(chair);
+  const { bed, update: cover, light: lampLight } = createBed({ add, mat, box, cyl });
+  world.add(bed);
+
+  /* him: hips, legs and feet stand on the floor; the spine leans above them */
+  const root = new THREE.Group();
+  const spine = new THREE.Group();
+  const person = new THREE.Group();
+  person.position.y = -0.98; // the upper body is modelled seated, hips at 0.98
+  world.add(root);
+  root.add(spine);
+  spine.add(person);
 
   /* The strap's printed top: black with a white swoosh. */
   const strapMaterial = (() => {
@@ -117,37 +134,43 @@ export function createDevScene(host) {
     return geo.rotateX(Math.PI / 2); // shape y → z, extruded downward
   };
 
-  /* ----- feet in slides ----- */
-  for (const s of [-1, 1]) {
-    /* bare foot in a slide: a foot-shaped moulded sole and a padded strap;
-       the foot shapes are mirrored for the other side */
+  /* ----- bare feet, and the slides they step into ----- */
+  const feet = [-1, 1].map((s) => {
     const foot = new THREE.Group();
-    foot.position.set(0.45 * s, 0, 0.94);
-    foot.rotation.y = 0.14 * s;
-    const sole = new THREE.Group();
-    sole.scale.x = s; // big toe toward the middle
-    foot.add(sole);
-    add(sole, outline(1, 1, 0.045, 0.018, 0.016), C.ink, 0, 0.063, 0);
-    add(sole, outline(0.85, 0.9, 0.004, 0.004, 0.006), 0x232b27, 0, 0.085, 0);
-    add(sole, outline(0.6, 0.68, 0.03, 0.035, 0.028), C.skin, 0, 0.152, -0.025);
+    foot.userData.live = true;
+    const bare = new THREE.Group();
+    bare.scale.x = s; // big toe toward the middle
+    foot.add(bare);
+    add(bare, outline(0.56, 0.68, 0.022, 0.032, 0.024), C.skin, 0, 0.138, -0.025);
     add(foot, cyl(0.07, 0.08, 0.2), C.skin, 0, 0.22, -0.11);
+    add(foot, ball(0.085, 20), C.skin, 0, 0.16, -0.12).scale.set(0.9, 0.8, 1.1);
     [[0.033, -0.062, 0.19], [0.025, -0.019, 0.196], [0.023, 0.018, 0.184], [0.021, 0.051, 0.168], [0.019, 0.08, 0.149]].forEach(([r, x, z]) => {
       add(foot, capsule(r, 0.035), C.skin, x * s, 0.086 + r, z).rotation.x = Math.PI / 2;
       add(foot, ball(r * 0.55, 12), 0xe6b9a5, x * s, 0.086 + r * 1.75, z + r * 0.75).scale.set(1, 0.35, 1.2);
     });
+
+    const slide = new THREE.Group();
+    slide.userData.live = true;
+    const sole = new THREE.Group();
+    sole.scale.x = s;
+    slide.add(sole);
+    add(sole, outline(1, 1, 0.045, 0.018, 0.016), C.ink, 0, 0.063, 0);
+    add(sole, outline(0.85, 0.9, 0.004, 0.004, 0.006), 0x232b27, 0, 0.085, 0);
     const arch = new THREE.Shape();
     arch.absellipse(0, 0, 0.14, 0.125, 0, Math.PI, false);
     arch.absellipse(0, 0, 0.115, 0.104, Math.PI, 0, true);
-    add(foot, new THREE.ExtrudeGeometry(arch, {
+    add(slide, new THREE.ExtrudeGeometry(arch, {
       depth: 0.15, curveSegments: 32, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.008, bevelSegments: 4,
     }), C.ink, 0, 0.078, -0.01);
-    add(foot, strapGeo, strapMaterial);
-    world.add(foot);
-  }
+    add(slide, strapGeo, strapMaterial);
+    root.add(foot);
+    world.add(slide);
+    bake(foot);
+    bake(slide);
+    return { foot, slide };
+  });
 
   /* ----- body ----- */
-  const person = new THREE.Group();
-  world.add(person);
   add(person, cyl(0.145, 0.165, 0.38), C.skin, 0, 2.28, 0.02);
   const collar = add(person, new THREE.TorusGeometry(0.22, 0.085, 16, 40), C.hoodieDark, 0, 2.14, 0);
   collar.rotation.x = Math.PI / 2 - 0.22;
@@ -157,23 +180,24 @@ export function createDevScene(host) {
     limb(person, V(0.09 * s, 2.05, 0.3), V(0.11 * s, 1.62, 0.33), 0.009, 0xd9e2dd);
     add(person, cyl(0.014, 0.014, 0.05), 0xb9c0c4, 0.11 * s, 1.59, 0.332);
   }
-  const { fingers } = createBody({ add, mat, person, world, skin: mat(C.skin, { roughness: 0.62 }) });
+  const body = createBody({ add, mat, torso: person, root, skin: mat(C.skin, { roughness: 0.62 }) });
 
   /* ----- head (pivots at the neck) ----- */
-  const { head, lids } = createHead({
+  const { head, lids, gaze, lashes, worn } = createHead({
     add,
     mat,
   });
   head.position.set(0, 2.29, 0.03);
   person.add(head);
+  for (const part of [head, ...lids, ...gaze, ...lashes, ...worn]) part.userData.live = true;
 
   /* ----- desk, laptop, coffee, controller ----- */
-  add(world, box(4.3, 0.11, 1.3, 0.04), C.white, 0, 1.3, 1.02);
-  for (const x of [-2, 2]) add(world, box(0.1, 1.28, 1.1, 0.03), C.ink, x, 0.64, 1.02);
+  add(set, box(4.3, 0.11, 1.3, 0.04), C.white, 0, 1.3, 1.02);
+  for (const x of [-2, 2]) add(set, box(0.1, 1.28, 1.1, 0.03), C.ink, x, 0.64, 1.02);
   const alu = mat(0xd5d9dc, { metalness: 0.3, roughness: 0.38 });
-  add(world, box(1.06, 0.04, 0.66, 0.018), alu, 0, 1.38, 0.79);
-  add(world, box(0.92, 0.006, 0.34, 0.003), C.ink, 0, 1.402, 0.86);
-  add(world, box(0.34, 0.006, 0.18, 0.003), 0xbfc4c8, 0, 1.402, 0.57);
+  add(set, box(1.06, 0.04, 0.66, 0.018), alu, 0, 1.38, 0.79);
+  add(set, box(0.92, 0.006, 0.34, 0.003), C.ink, 0, 1.402, 0.86);
+  add(set, box(0.34, 0.006, 0.18, 0.003), 0xbfc4c8, 0, 1.402, 0.57);
   /* key caps: five rows, the space bar nearest him */
   const keyMat = mat(0x262b2e, { roughness: 0.55 });
   for (let row = 0; row < 5; row++) {
@@ -181,7 +205,7 @@ export function createDevScene(host) {
     let x = -0.448;
     for (const w of widths) {
       const width = w * 0.064;
-      add(world, box(width - 0.009, 0.012, 0.052, 0.005), keyMat, x + width / 2, 1.406, 0.73 + row * 0.064).castShadow = false;
+      add(set, new RoundedBoxGeometry(width - 0.009, 0.012, 0.052, 1, 0.004), keyMat, x + width / 2, 1.406, 0.73 + row * 0.064).castShadow = false;
       x += width;
     }
   }
@@ -224,9 +248,9 @@ export function createDevScene(host) {
   const logo = add(lid, appleGeo, appleMat, 0, 0.33, 0.0145);
   logo.scale.setScalar(0.17);
   logo.castShadow = false;
-  world.add(lid);
+  set.add(lid);
 
-  add(world, ball(0.1), alu, 0.72, 1.372, 0.74).scale.set(0.72, 0.3, 1.15);
+  add(set, ball(0.1), alu, 0.72, 1.372, 0.74).scale.set(0.72, 0.3, 1.15);
 
   const mug = new THREE.Group();
   mug.position.set(1.18, 1.36, 0.6); // within his reach
@@ -234,7 +258,7 @@ export function createDevScene(host) {
   add(mug, cyl(0.16, 0.14, 0.34), C.jade, 0, 0.17, 0);
   add(mug, cyl(0.138, 0.138, 0.01), C.coffee, 0, 0.342, 0);
   add(mug, new THREE.TorusGeometry(0.09, 0.028, 12, 28), C.jade, 0.17, 0.18, 0);
-  world.add(mug);
+  set.add(mug);
   const time = { value: 0 };
   const wisp = new THREE.PlaneGeometry(0.26, 0.85, 16, 48).translate(0, 0.425, 0);
   const steam = add(mug, wisp, new THREE.ShaderMaterial({
@@ -273,13 +297,14 @@ export function createDevScene(host) {
       }`,
   }), 0, 0.35, 0);
   steam.castShadow = steam.receiveShadow = false;
+  steam.userData.live = true;
 
   /* the controller, on the far side of the desk, grips toward him */
   const pad = createController({ add, mat, cyl, box });
   pad.position.set(1.7, 1.357, 1.3);
   pad.rotation.y = Math.atan2(-1.7, -1.3);
   pad.scale.setScalar(0.64);
-  world.add(pad);
+  set.add(pad);
 
   const screens = screenMaterials();
   const laptopScreen = add(lid, new THREE.PlaneGeometry(0.98, 0.6), screens.laptop, 0, 0.34, -0.0145);
@@ -335,59 +360,60 @@ export function createDevScene(host) {
     add(g, plate, alu, 0, -0.715, 0.078);
     add(g, cyl(0.026, 0.026, 0.03), C.ink, 0, -0.33, 0.092).rotation.x = Math.PI / 2;
     add(g, box(0.31, 0.02, 0.33, 0.008), alu, 0, -0.705, -0.06);
-    world.add(g);
+    set.add(g);
   }
 
   /* the PS5 Pro, standing where the old pad was */
   const ps5 = createConsole({ add, mat, box });
   ps5.position.set(-1.84, 1.355, 1.3);
   ps5.rotation.y = -0.85; // cover and front ports both in view
-  world.add(ps5);
+  set.add(ps5);
 
   /* two USB-C cables: laptop sides → behind each stand → the display */
   const cableMat = mat(0x17181b, { roughness: 0.6 });
   for (const s of [-1, 1]) {
-    add(world, box(0.07, 0.022, 0.035, 0.008), cableMat, 0.566 * s, 1.381, 0.93);
-    add(world, box(0.02, 0.012, 0.022, 0.004), 0xc4c9cd, 0.525 * s, 1.381, 0.93);
+    add(set, box(0.07, 0.022, 0.035, 0.008), cableMat, 0.566 * s, 1.381, 0.93);
+    add(set, box(0.02, 0.012, 0.022, 0.004), 0xc4c9cd, 0.525 * s, 1.381, 0.93);
     const path = new THREE.CatmullRomCurve3([
       V(0.6 * s, 1.381, 0.93), V(0.7 * s, 1.366, 0.95), V(0.75 * s, 1.366, 1.2), V(0.76 * s, 1.366, 1.45),
       V(0.92 * s, 1.37, 1.55), V(1.0 * s, 1.55, 1.5), V(1.008 * s, 1.74, 1.4), V(1.0 * s, 1.77, 1.33),
     ]);
-    add(world, new THREE.TubeGeometry(path, 80, 0.011, 10), cableMat);
+    add(set, new THREE.TubeGeometry(path, 80, 0.011, 10), cableMat);
   }
 
-  /* sit the whole set in the middle of the platform, so it turns in place */
-  const set = new THREE.Group();
-  set.position.z = -0.38;
-  set.add(...world.children.filter((child) => child !== platform));
-  world.add(set);
+  /* one draw call per material for everything that stays put */
+  [...worn, ...gaze, head, person, chair, bed, set].forEach(bake);
 
   /* ----- light ----- */
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xcfc6bf, 1.9));
+  const sky = new THREE.HemisphereLight(0xffffff, 0xcfc6bf, 1.9);
+  scene.add(sky);
   const sun = new THREE.DirectionalLight(0xffffff, 1.8);
-  sun.position.set(3, 6, 5);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4.5, bottom: -2, near: 1, far: 18 });
+  sun.shadow.mapSize.set(1536, 1536);
+  Object.assign(sun.shadow.camera, { left: -4.6, right: 4.6, top: 4.8, bottom: -3.4, near: 1, far: 20 });
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.02;
   scene.add(sun);
-  const glow = new THREE.PointLight(C.green, 0.4, 5);
-  glow.position.set(0, 2.6, -1.2);
-  world.add(glow);
+  const glow = new THREE.PointLight(0xbfe9d6, 0, 6, 1.4); // the monitors, on him
+  glow.position.set(0, 2.1, 0.75);
+  set.add(glow);
+
+  const NIGHT = { sky: new THREE.Color(0x8fb0d6), floor: new THREE.Color(0x1d2b33), moon: new THREE.Color(0xa9c4ff) };
+  const DAY = { sky: new THREE.Color(0xffffff), floor: new THREE.Color(0xcfc6bf), sun: new THREE.Color(0xffffff), low: new THREE.Color(0xffa766) };
+  const screenList = [screens.make, screens.claude, screens.laptop];
 
   /* ----- input ----- */
   const look = { x: 0, y: 0 };
-  let spin = 0, drag = null, raf = 0, on = true, last = 0;
-  let scrolled = -1e9, drawn = -1e9, shadowAt = 1e9;
+  let spin = 0, drag = null, raf = 0, on = true, last = 0, shown = -1, want = 0, gazeX = 0, gazeY = 0;
+  let drawn = -1e9, posed = -1, view = { left: 0, top: 0, w: 1, h: 1 };
   const onMove = (e) => {
     const r = host.getBoundingClientRect();
-    look.x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (window.innerWidth / 2)));
-    look.y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height * 0.3)) / (window.innerHeight / 2)));
+    look.x = Math.max(-1, Math.min(1, (e.clientX - (r.left + view.left + view.w / 2)) / (window.innerWidth / 2)));
+    look.y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height * 0.35)) / (window.innerHeight / 2)));
     if (drag !== null) {
       spin += (e.clientX - drag) * 0.01; // no limit: a full turn and on
       drag = e.clientX;
-      if (reduce) frameAt(1);
+      if (reduce) frameAt(last);
     }
   };
   const onDown = (e) => (drag = e.clientX);
@@ -396,27 +422,124 @@ export function createDevScene(host) {
   window.addEventListener("pointerup", onUp);
   window.addEventListener("pointercancel", onUp);
   host.addEventListener("pointerdown", onDown);
-  const onScroll = () => (scrolled = performance.now());
-  window.addEventListener("scroll", onScroll, { passive: true });
+
+  /* how far through the day the page has scrolled */
+  const progress = () => {
+    if (reduce) return 0.49; // at the desk, in daylight
+    const r = track.getBoundingClientRect(), top = host.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (top.top - r.top) / Math.max(1, r.height - top.height)));
+  };
+
+  /* his slides wait by the bed until he stands in them */
+  const bedside = day(0.232).pose;
+  let wearing = null;
+  const wear = (yes) => {
+    if (wearing === yes) return;
+    wearing = yes;
+    feet.forEach(({ foot, slide }, i) => {
+      if (yes) {
+        foot.add(slide);
+        slide.position.set(0, 0, 0);
+        slide.rotation.set(0, 0, 0);
+      } else {
+        world.add(slide);
+        const [x, , z, , yaw] = bedside.feet[i];
+        slide.position.set(x, 0, z + 0.11).applyAxisAngle(V(0, 1, 0), bedside.yaw).add(V(bedside.x, 0, bedside.z));
+        slide.rotation.set(0, bedside.yaw + yaw, 0);
+      }
+    });
+  };
+
+  const lerp = THREE.MathUtils.lerp, ankle = V(0, 0, 0);
+  function pose(now, t) {
+    const { pose: p } = now;
+    root.position.set(p.x, 0, p.z);
+    root.rotation.y = p.yaw;
+    spine.position.y = p.y;
+    spine.rotation.x = p.lean;
+    body.apply(p);
+    feet.forEach(({ foot }, i) => {
+      const [, , , pitch, yaw] = p.feet[i];
+      foot.rotation.set(pitch, yaw, 0, "YXZ");
+      ankle.set(0, 0.2, -0.11).applyEuler(foot.rotation);
+      foot.position.copy(body.sides[i].ankle).sub(ankle);
+    });
+    wear(now.up > 0.86);
+    worn.forEach((part) => (part.visible = now.up > 0.33));
+    chair.position.z = now.chair.z;
+    chair.rotation.y = now.chair.yaw;
+    const under = 1 - THREE.MathUtils.smoothstep(now.up, 0.6, 0.72);
+    cover({
+      edge: lerp(lerp(-0.62, 0.5, THREE.MathUtils.smoothstep(now.up, 0.02, 0.28)), 1.2, THREE.MathUtils.smoothstep(now.up, 0.56, 0.72)),
+      legs: under,
+      body: 1 - THREE.MathUtils.smoothstep(now.up, 0, 0.16),
+      breath: 0.012 * Math.sin(t * 1.5),
+    });
+  }
+
+  function light(now) {
+    const d = now.daylight, g = Math.min(1, now.golden);
+    sky.intensity = lerp(0.6, 1.9, d ** 0.6); // no dark gap between moon and sun
+    sky.color.lerpColors(NIGHT.sky, DAY.sky, d);
+    sky.groundColor.lerpColors(NIGHT.floor, DAY.floor, d);
+    const moon = Math.max(0, 1 - d / 0.25), noon = Math.min(1, Math.max(0, (d - 0.25) / 0.4));
+    sun.intensity = moon * 0.95 + noon * 1.8;
+    if (moon > 0) {
+      sun.color.copy(NIGHT.moon);
+      sun.position.set(-4, 6.5, 3.5);
+    } else {
+      sun.color.lerpColors(DAY.sun, DAY.low, g * 0.75);
+      sun.position.set(3 + g * 2, 6 - g * 2.4, 5);
+    }
+    glow.intensity = lerp(3.2, 0, d);
+    lampLight(now.lamp * (1 - d * 0.8));
+    screenList.forEach((m, i) => m.color.setScalar(i === 0 ? 1 : lerp(0.1, 1, Math.max(d, now.up > 0.9 ? 1 : 0))));
+  }
+
+  function aim(now) {
+    const { w, h, y, z, tilt } = now.shot;
+    const H = host.clientHeight, W = host.clientWidth;
+    const tall = Math.max(((view.left ? w : w * 1.06) * H) / view.w, (h * H) / view.h); // world units top to bottom
+    const dist = tall / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    camera.position.set(0, y + dist * Math.sin(tilt), z + dist * Math.cos(tilt));
+    camera.lookAt(0, y, z);
+    camera.setViewOffset(W, H, W / 2 - (view.left + view.w / 2), H / 2 - (view.top + view.h / 2), W, H);
+  }
 
   function frameAt(t) {
-    const ease = reduce ? 1 : 0.07;
-    world.rotation.y += (spin + look.x * 0.12 - world.rotation.y) * ease;
-    if (!reduce) {
-      head.rotation.y += (look.x * 0.45 - head.rotation.y) * 0.08;
-      head.rotation.x += (look.y * 0.22 - head.rotation.x) * 0.08;
-      person.position.y = Math.sin(t * 1.6) * 0.008;
-      const blink = t % 4.2 > 4.05 ? 0.75 : 0;
-      lids.forEach((l) => (l.rotation.x = l.userData.rest + blink));
-      fingers.forEach((f, i) => (f.rotation.x = Math.max(0, Math.sin(t * 11 + i * 2.4) * Math.sin(t * 3.1 + i)) * 0.24));
+    const now = day(shown);
+    if (Math.abs(shown - posed) > 1e-6 || now.up < 0.3) {
+      posed = shown;
+      pose(now, t);
+      light(now);
+      aim(now);
+      onDay?.(now, shown);
     }
+    const awake = now.typing;
+    const ease = reduce ? 1 : 0.09;
+    gazeX += (look.x * awake - gazeX) * ease;
+    gazeY += (look.y * awake - gazeY) * ease;
+    const turn = now.turn + spin + gazeX * 0.12;
+    world.rotation.y = turn;
+    head.rotation.set(now.pose.head[0] + gazeY * 0.22, now.pose.head[1] + gazeX * 0.45, 0, "YXZ");
+    person.position.y = -0.98 + (reduce ? 0 : Math.sin(t * 1.6) * 0.008 * awake);
+    const blink = !reduce && t % 4.2 > 4.05 ? 1 : 0;
+    const shut = Math.max(blink, now.pose.lids) * 0.95;
+    lids.forEach((l) => (l.rotation.x = l.userData.rest + shut));
+    const closed = shut > 0.7;
+    gaze.forEach((g) => (g.visible = !closed));
+    lashes.forEach((l) => { // the lash line rides down with the lid
+      l.rotation.z = Math.PI * (closed ? 1.1 : 0.1);
+      l.position.y = closed ? 0.012 : 0.0065;
+    });
+    body.sides.forEach((side, k) => side.hand.fingers.forEach((f, j) => {
+      const i = k * 4 + j;
+      const tap = reduce ? 0 : Math.max(0, Math.sin(t * 11 + i * 2.4) * Math.sin(t * 3.1 + i)) * 0.24 * awake;
+      f.rotation.x = side.curl * 1.5 + tap;
+    }));
     time.value = t;
-    steam.rotation.y = -world.rotation.y - mug.rotation.y; // face the viewer
-    /* Shadows are the costly pass: redo them only when something turns. */
-    if (Math.abs(world.rotation.y - shadowAt) > 0.004) {
-      shadowAt = world.rotation.y;
-      renderer.shadowMap.needsUpdate = true;
-    }
+    steam.rotation.y = -turn - mug.rotation.y; // face the viewer
+    renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
   }
 
@@ -425,24 +548,33 @@ export function createDevScene(host) {
     if (!w || !h) return;
     renderer.setSize(w, h);
     camera.aspect = w / h;
-    /* Step back on narrow boxes so the whole desk stays in frame. */
-    const dist = Math.max(8.4, 10 / camera.aspect);
-    camera.position.set(0, 1.75 + dist * 0.2, dist);
-    camera.lookAt(0, 1.55, 0);
+    /* Stand beside the words on wide screens, under them on narrow ones. */
+    const r = host.getBoundingClientRect(), c = copy.getBoundingClientRect();
+    const room = w - (c.right - r.left);
+    if (room > w * 0.35) view = { left: w - room, top: 0, w: room - Math.min(40, w * 0.03), h: h - 52 };
+    else view = { left: 0, top: c.bottom - r.top, w, h: Math.max(160, h - (c.bottom - r.top) - 34) };
     camera.updateProjectionMatrix();
+    posed = -1;
+    shown = progress();
     frameAt(last);
   };
   const ro = new ResizeObserver(resize);
   ro.observe(host);
+  ro.observe(copy);
   resize();
 
   const t0 = performance.now();
+  let before = t0;
   const loop = () => {
     const now = performance.now();
-    /* Stand still while the page scrolls, and idle at 30 fps. */
-    const turning = drag !== null || Math.abs(spin - world.rotation.y) > 0.15;
-    if (now - scrolled > 140 && (turning || now - drawn > 30)) {
-      drawn = now;
+    want = progress();
+    /* glide to where the page is; idle at 30 fps */
+    const moving = drag !== null || Math.abs(want - shown) > 0.00005;
+    if (moving || now - drawn > 30) {
+      shown += (want - shown) * (1 - Math.exp(-(now - before) / 110));
+      if (Math.abs(want - shown) < 0.00005) shown = want;
+      if (drag === null && moving) spin *= Math.exp(-(now - before) / 400); // scrolling squares it up again
+      before = drawn = now;
       last = (now - t0) / 1000;
       frameAt(last);
     }
@@ -450,7 +582,10 @@ export function createDevScene(host) {
   };
   const io = new IntersectionObserver(([e]) => {
     on = e.isIntersecting;
-    if (on && !raf && !reduce) raf = requestAnimationFrame(loop);
+    if (on && !raf && !reduce) {
+      before = performance.now();
+      raf = requestAnimationFrame(loop);
+    }
   });
   io.observe(host);
 
@@ -461,7 +596,6 @@ export function createDevScene(host) {
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
     window.removeEventListener("pointercancel", onUp);
-    window.removeEventListener("scroll", onScroll);
     host.removeEventListener("pointerdown", onDown);
     scene.traverse((o) => {
       o.geometry?.dispose();
