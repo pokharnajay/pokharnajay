@@ -49,43 +49,46 @@ const down = (s) => [0.3 * s, 0, -1];
    has to be worked out from how far he leans. `at` is measured from the floor
    under his hips, as feet are; then the way it points, the palm, and the rest
    as in `hands`. */
-const fromChest = ({ lean, y: hips }, [x, y, z, dx, dy, dz, px, py, pz, k, curl]) => {
-  const cos = Math.cos(lean), sin = Math.sin(lean), dir = (u, v) => [u * cos + v * sin, v * cos - u * sin];
-  const [hy, hz] = dir(y - hips, z), [ay, az] = dir(dy, dz), [by, bz] = dir(py, pz);
-  return [x, hy + 0.98, hz, dx, ay, az, px, by, bz, k, curl];
+const fromChest = ({ lean, twist = 0, y: hips }, [x, y, z, dx, dy, dz, px, py, pz, k, curl]) => {
+  const cos = Math.cos(lean), sin = Math.sin(lean), c = Math.cos(twist), n = Math.sin(twist);
+  const turn = (a, u, v) => { const w = v * cos - u * sin; return [a * c - w * n, u * cos + v * sin, a * n + w * c]; };
+  const [hx, hy, hz] = turn(x, y - hips, z);
+  return [hx, hy + 0.98, hz, ...turn(dx, dy, dz), ...turn(px, py, pz), k, curl];
 };
 const poleFrom = ({ lean }, [x, y, z]) => [x, y * Math.cos(lean) + z * Math.sin(lean), z * Math.cos(lean) - y * Math.sin(lean)];
 /* pressed into the mattress beside his hips, elbows out and back */
-const PROP = (s) => [0.54 * s, BED.top + 0.085, -0.3, 0.55 * s, -0.16, 0.8, 0, -1, 0, 1, 0.06];
+const PROP = (s) => [0.54 * s, BED.top + 0.1, -0.3, 0.55 * s, -0.1, 0.8, 0, -1, 0, 1, 0];
 const PROP_ELBOW = (s) => [0.9 * s, 0.22, -0.65];
 
-/* On his back, arms over the duvet and hands folded on it. `edge` is where
-   the duvet's turned-down edge lies along the bed. */
+/* On his back, arms over the duvet and one hand on the other on his belly.
+   `edge` is where the duvet's turned-down edge lies along the bed. */
+const ON_BACK = { y: 0.955, lean: -1.53, twist: 0 };
+const FOLDED = [[-0.32, 1.385, -0.2, 0.9, 0.36, 0.26, 0.38, -1, 0, 1, 0.03], [0.33, 1.33, -0.15, -0.9, 0.4, 0.22, -0.42, -1, 0, 1, 0]];
 const ASLEEP = {
-  x: BED.x, y: 0.955, z: BED.z, yaw: PI / 2, lean: -1.53, stance: 0.2,
-  hipTurn: 0, list: 0, twist: 0, roll: 0,
+  x: BED.x, z: BED.z, yaw: PI / 2, ...ON_BACK, stance: 0.2,
+  hipTurn: 0, list: 0, roll: 0,
   feet: both((s) => [0.2 * s, 0.87, 1.565, -1.25, 0.25 * s]),
   knees: both((s) => [0.2 * s, 1, 0]),
-  hands: both((s) => [0.2 * s, 1.24 - 0.03 * s, 0.395, -0.75 * s, 0.35, 0, 0, -0.1, -1, 1, 0.16]),
-  elbows: both((s) => [1 * s, -0.2, -0.55]),
+  hands: FOLDED.map((h) => fromChest(ON_BACK, h)),
+  elbows: both((s) => [0.9 * s, -0.1, -0.8]),
   head: [0.16, -0.62], lids: 1, edge: -0.6, specs: 0,
 };
 const AWAKE = { ...ASLEEP, lids: 0.3 };
 /* still lying down, an arm out to the alarm clock: above it, then on it */
 const REACH = {
   ...ASLEEP, twist: -0.3, lids: 0.6,
-  hands: [[-0.842, 2.598, 0.6, -0.731, 0.679, 0.066, -0.295, -0.041, -0.955, 0.8, 0.12], ASLEEP.hands[1]],
+  hands: [[-0.842, 2.598, 0.6, -0.731, 0.679, 0.066, -0.295, -0.041, -0.955, 0.8, 0.12], fromChest({ ...ON_BACK, twist: -0.3 }, FOLDED[1])],
   elbows: [[-0.4, -0.2, 0.9], ASLEEP.elbows[1]],
   head: [0.1, -0.85],
 };
-const SLAP = { ...REACH, hands: [[-0.909, 2.589, 0.384, -0.73, 0.68, 0.07, -0.295, -0.041, -0.955, 0.9, 0.1], ASLEEP.hands[1]] };
+const SLAP = { ...REACH, hands: [[-0.909, 2.589, 0.384, -0.73, 0.68, 0.07, -0.295, -0.041, -0.955, 0.9, 0.1], REACH.hands[1]] };
 /* sitting up in bed, the duvet in his lap */
 const UP = {
   ...ASLEEP, y: 0.95, lean: -0.2,
   feet: both((s) => [0.2 * s, 0.87, 1.565, -1.1, 0.2 * s]),
   hands: both((s) => [0.2 * s, 1.36, 0.46, -0.3 * s, 0.1, 1, 0, -1, 0.1, 1, 0.3]),
   elbows: both((s) => [0.8 * s, -1, -0.2]),
-  head: [0.12, -0.12], lids: 0, edge: 0.46,
+  head: [0.12, -0.12], lids: 0, edge: 0.54,
 };
 /* both hands at his temples: the glasses are on */
 const SPECS = {
@@ -96,8 +99,8 @@ const SPECS = {
 };
 /* takes hold of the duvet, and throws it down the bed */
 const onDuvet = (lean, y, z) => both((s) => fromChest({ lean, y: 0.95 }, [0.24 * s, y, z, -0.1 * s, -0.25, 1, 0, -1, -0.2, 1, 0.75]));
-const GRAB = { ...SPECS, lean: 0.02, hands: onDuvet(0.02, 1.3, 0.4), elbows: UP.elbows, head: [0.28, 0] };
-const THROW = { ...GRAB, lean: 0.3, hands: onDuvet(0.3, 1.3, 0.98), head: [0.02, 0], edge: 1.36 };
+const GRAB = { ...SPECS, lean: 0.02, hands: onDuvet(0.02, 1.42, 0.4), elbows: UP.elbows, head: [0.28, 0] };
+const THROW = { ...GRAB, lean: 0.3, hands: onDuvet(0.3, 1.36, 0.98), head: [0.02, 0], edge: 1.36 };
 /* knees up and feet flat, out from under it */
 const DRAWN = {
   ...SPECS, y: 0.94, lean: -0.16, edge: 1.36,
@@ -185,6 +188,7 @@ const rise = (t) => {
   pose.head[0] += 0.3 * hump(t, 0, 0.26); // the head comes up first
   if (t < 0.28) pose.edge = lerp(AWAKE.edge, UP.edge, ease(part(t, 0, 0.15))); // and the duvet is off his chest before he puts his hands down
   prop(pose, ease(part(t, 0.03, 0.12)) * (1 - ease(part(t, 0.25, 0.33))) + ease(part(t, 0.62, 0.7)) * (1 - ease(part(t, 0.81, 0.88))));
+  pose.hands.forEach((h, i) => (h[0] += (i ? 0.3 : -0.3) * hump(t, 0, 0.16))); // off his belly, round his sides
   pose.lean += 0.42 * hump(t, 0.89, 1); // lean in to stand up
   clearLegs(pose, hump(t, 0.89, 1));
   return pose;

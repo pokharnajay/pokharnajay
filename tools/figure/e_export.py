@@ -36,7 +36,8 @@ def finish(W,P,kind,arm=None):
     if kind=='jeans': move(W,['spine','chest'],'hips')
     if kind=='skin':  # the skull is rigid: all above the jaw's underside goes with the head, or a turn would slide the face off the eyes and beard
         y,z=-P[:,1],P[:,2]; jaw=1.432+np.clip(.15-y,0,.2)*.42; k=step(-.022,.004,z-jaw)*(np.abs(P[:,0])<.14); rest=[b for b in BONES if b!='head']; move(W,rest,'head',k)
-    W/=np.maximum(W.sum(1),1e-9)[:,None]; i=np.argsort(-W,1)[:,:4]; w=np.take_along_axis(W,i,1); w/=w.sum(1)[:,None]; w=np.round(w*255).astype(int); w[:,0]+=255-w.sum(1); return i.astype(np.uint8),w.astype(np.uint8)
+    W/=np.maximum(W.sum(1),1e-9)[:,None]; i=np.argsort(-W,1)[:,:5]; w=np.take_along_axis(W,i,1); w=w[:,:4]-w[:,4:]; i=i[:,:4]; w/=w.sum(1)[:,None];  # four bones each; a fifth fades out, so none ever drops out with a jolt
+    w=np.round(w*255).astype(int); w[:,0]+=255-w.sum(1); return i.astype(np.uint8),w.astype(np.uint8)
 # every separate piece faces outward
 def outward(o):
     bm=bmesh.new(); bm.from_mesh(o.data); seen=set()
@@ -53,19 +54,6 @@ def outward(o):
     bm.to_mesh(o.data); bm.free()
 for o in hood[:]+list(worn.values()):
     if not o.name.startswith('hoodie'): outward(o)
-# the hood falls down his back instead of standing off it
-hd=next(o for o in hood if o.name=='hood'); P=get(hd.data); kk=np.clip(P[:,1]-.05,0,None)
-P[:,2]-=kk*.86+1.6*kk*kk; P[:,1]=np.where(kk>0,.05+kk*.56,P[:,1]); P[:,0]*=1-.5*np.clip(kk,0,.16)
-back=next(o for o in hood if o.name=='hoodie'); bt=BVHTree.FromPolygons([v.co for v in back.data.vertices],[tuple(p.vertices) for p in back.data.polygons])
-for _ in range(3):
-    push=np.zeros_like(P)
-    for i in np.flatnonzero(kk>.005):
-        c,n,_i,_d=bt.find_nearest(Vector(P[i]))
-        if n.y<.1: continue
-        gap=(Vector(P[i])-c).dot(n)
-        if gap<.007: push[i]=np.array(n)*(.007-gap)
-    P+=push
-put(hd.data,Net(hd.data).smooth(P,2,.4,mask=(kk>.01)*1.))
 # the waist of the jeans is tucked in under the hoodie
 P=get(jeans.data); NJ=get(jeans.data,3,'normal'); k=step(.875,.93,P[:,2]); P-=NJ*(.016*k)[:,None]; put(jeans.data,P)
 bm=bmesh.new(); bm.from_mesh(jeans.data); bmesh.ops.delete(bm,geom=[v for v in bm.verts if v.co.z>.965],context='VERTS'); bm.to_mesh(jeans.data); bm.free()
@@ -86,12 +74,17 @@ c=np.zeros(len(P)*4,np.float32); body.data.color_attributes['Col'].data.foreach_
 T=tris(body.data); T=T[keep[T].all(1)]; used=np.unique(T); re=np.full(len(P),-1); re[used]=np.arange(len(used))
 meshes=[dict(name='skin',P=P[used],T=re[T],i=i4[used],w=w4[used],C=C[used],blink=Bl[used])]
 # --- cloth, all in one
+cords={}  # a cord bends as one, whatever each stretch of it lies on
+for o in hood:
+    if o.name.startswith('cord'): q=np.pad(dense(o).reshape(-1,8,NB).mean(1),((9,9),(0,0)),'edge'); w=np.hanning(21)[1:-1]; cords[get(o.data)[:,0].mean()>0]=np.stack([np.convolve(q[:,b],w/w.sum(),'valid') for b in range(NB)],1)
 PP=[];TT=[];I=[];Wt=[];CC=[];n=0
 for o in hood+[jeans]:
     P=get(o.data); nm=o.name; arm=None
     if nm.startswith('hoodie'): print('waist',np.abs(P[P[:,2]<.99][:,0]).max().round(3),np.sort(np.abs(P[(P[:,2]<.99)][:,0]))[::400].round(2))
     if nm.startswith('cuff'): arm=1.
-    ii,ww=finish(dense(o),P,'jeans' if o is jeans else 'cloth',arm)
+    Wd=dense(o)
+    if nm[:3] in('cor','tip'): q=cords[P[:,0].mean()>0]; Wd=np.repeat(q,8,0) if nm.startswith('cord') else np.repeat(q[-1:],len(P),0)
+    ii,ww=finish(Wd,P,'jeans' if o is jeans else 'cloth',arm)
     if o is jeans:
         z=P[:,2]; M=P.copy(); M[:,0]=np.abs(M[:,0]); S,Q,R,D=along(M,[JJ['thigh'],JJ['shin'],JJ['foot']]); d=(M-Q)/np.maximum(R,1e-4)[:,None]; fr=-d[:,1]; sd=d[:,0]
         col=np.tile(srgb(54,74,104),(len(P),1)); f=.55*step(.1,.9,fr)*(np.exp(-((z-.66)/.12)**2)+.8*np.exp(-((z-.43)/.07)**2))+.35*step(.3,.9,-fr)*np.exp(-((z-.80)/.08)**2); col=col*(1-f[:,None])+srgb(112,136,168)*f[:,None]

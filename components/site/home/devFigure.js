@@ -243,8 +243,8 @@ export function createFigure(data) {
     group.add(mesh);
     return mesh;
   };
-  dress("skin", skinMaterial(shut, V(...data.eye.at)));
-  dress("cloth", clothMaterial());
+  const skin = dress("skin", skinMaterial(shut, V(...data.eye.at)));
+  const cloth = dress("cloth", clothMaterial());
 
   const skull = V(...data.skull);
   const fur = (part, color, width, shade, parent = head) => {
@@ -426,16 +426,45 @@ export function createFigure(data) {
     finger.bones.forEach((out, j) => parent = hinge(out, parent, finger.joints[j], finger.axis, bends[j]));
   }));
 
-  /* where his joints are, from the floor under his hips */
-  const toeTip = sides.map((p) => p.toeAt.clone().add(V(0, 0, 0.16).applyQuaternion(Q().copy(p.straight).invert())));
+  /* where the joints of his arms are, from the floor under his hips */
   const where = (bone, at) => v.copy(at).applyMatrix4(bone).toArray();
-  const joints = () => ({
-    chest: [1.62, 0.98].map((y) => [-0.19, 0, 0.19].map((x) => where(D[index.chest], a.set(x, y, 0)))),
-    sides: sides.map(({ arm, leg, wristAt, fingers, bone }, i) => ({
-      hip: where(bone.thigh, leg.p[0]), knee: where(bone.shin, leg.p[1]), ankle: where(bone.foot, leg.p[2]), toe: where(bone.toe, toeTip[i]),
-      elbow: where(bone.fore, arm.p[1]), shoulder: where(bone.upper, arm.p[0]), wrist: where(bone.hand, wristAt), tip: where(bone.hand, fingers[2].joints[2]),
-    })),
-  });
+  const joints = () => sides.map(({ arm, wristAt, fingers, bone }) => ({
+    shoulder: where(bone.upper, arm.p[0]), elbow: where(bone.fore, arm.p[1]), wrist: where(bone.hand, wristAt), tip: where(bone.hand, fingers[2].joints[2]),
+  }));
+
+  /* points spread evenly over his clothes and feet, all but the arms: what a
+     duvet lies on. Returned as he stands at (x, z), turned by yaw. */
+  const hull = [];
+  const limbs = new Set(data.bones.flatMap((name, i) => (/^(clav|upper|elbow|fore|hand)/.test(name) ? [i] : [])));
+  for (const mesh of [skin, cloth]) {
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes, taken = new Set();
+    for (let i = 0; i < position.count; i++) {
+      const at = [position.getX(i), position.getY(i), position.getZ(i)];
+      if (mesh === skin && at[1] > -0.2) continue; // his feet are all that is bare
+      const cell = at.map((n) => Math.round(n / 0.034)).join(), bones = [0, 1, 2, 3].map((k) => [skinIndex.getComponent(i, k), skinWeight.getComponent(i, k)]).filter(([, w]) => w > 0.02);
+      if (taken.has(cell) || bones.reduce((sum, [b, w]) => sum + (limbs.has(b) ? w : 0), 0) > 0.5) continue;
+      taken.add(cell);
+      hull.push([at, bones]);
+    }
+  }
+  const points = new Float32Array(hull.length * 3);
+  const outline = (x, z, yaw) => {
+    const cos = Math.cos(yaw), sin = Math.sin(yaw);
+    hull.forEach(([[px, py, pz], bones], n) => {
+      let qx = 0, qy = 0, qz = 0, sum = 0;
+      for (const [b, w] of bones) {
+        const e = D[b].elements;
+        qx += w * (e[0] * px + e[4] * py + e[8] * pz + e[12]);
+        qy += w * (e[1] * px + e[5] * py + e[9] * pz + e[13]);
+        qz += w * (e[2] * px + e[6] * py + e[10] * pz + e[14]);
+        sum += w;
+      }
+      points[n * 3] = (qx * cos + qz * sin) / sum + x;
+      points[n * 3 + 1] = qy / sum;
+      points[n * 3 + 2] = (qz * cos - qx * sin) / sum + z;
+    });
+    return points;
+  };
 
   /* his glasses: 0 in his hands, 1 on; and the earbuds, which go in with them */
   const bridge = V(0, data.eye.at[1], data.eye.at[2] + 0.05); // they turn about the bridge of his nose
@@ -449,7 +478,7 @@ export function createFigure(data) {
   };
 
   return {
-    group, sides, pixel, apply, curl, joints, dressed,
+    group, sides, pixel, apply, curl, joints, outline, dressed,
     /* 0 open → 1 shut, and where he looks */
     eyes: (lids, x, y) => {
       shut.value = lids;

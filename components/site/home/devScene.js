@@ -89,7 +89,7 @@ export function createDevScene(host, { track, days, words, onDay, figure }) {
 
   const chair = createChair({ add, mat, box, cyl });
   table.add(chair);
-  const { bed, update: cover, light: lampLight, clock, parts: clockParts } = createBed({ add, mat, box, cyl, font: getComputedStyle(host).fontFamily });
+  const { bed, cover, light: lampLight, clock, parts: clockParts } = createBed({ add, mat, box, cyl, font: getComputedStyle(host).fontFamily });
   world.add(bed);
 
   /* him: `root` is the spot on the floor under his hips */
@@ -517,26 +517,21 @@ export function createDevScene(host, { track, days, words, onDay, figure }) {
     layDuvet(now, t);
   }
 
-  /* The duvet covers his legs, and his body up to its edge; his arms lie on
-     top. Once he is on his feet only where he left it matters. */
+  /* The duvet lies over him up to its edge, and his arms lie on top. Once he
+     is on his feet only where he left it matters. */
+  let laid = "";
   function layDuvet({ pose: p, up }, t) {
-    const below = [], above = [];
-    if (up < 0.9) {
-      const cos = Math.cos(p.yaw), sin = Math.sin(p.yaw), j = him.joints();
-      const spot = ([x, y, z]) => [x * cos + z * sin + p.x - bed.position.x, y, z * cos - x * sin + p.z - BED.z];
-      const limb = (a, b, ra, rb) => [...spot(a), ...spot(b), ra, rb];
-      const breath = reduce ? 0 : 0.008 * Math.round(1.5 * Math.sin(t * 1.5) * 8) / 12;
-      const [shoulders, hips] = j.chest;
-      shoulders.forEach((high, i) => { // no higher up him than the duvet comes
-        const a = spot(hips[i]), b = spot(high), k = Math.max(0, Math.min(1, (p.edge - 0.12 - a[0]) / Math.min(-0.05, b[0] - a[0])));
-        below.push([...a, ...a.map((v, n) => v + (b[n] - v) * k), 0.235, 0.235 + breath * (1 - up * 4 > 0 ? 1 : 0)]);
-      });
-      for (const s of j.sides) {
-        below.push(limb(s.hip, s.knee, 0.27, 0.19), limb(s.knee, s.ankle, 0.185, 0.14), limb(s.ankle, s.toe, 0.14, 0.11));
-        above.push(limb(s.shoulder, s.elbow, 0.12, 0.115), limb(s.elbow, s.wrist, 0.115, 0.085), limb(s.wrist, s.tip, 0.06, 0.04));
-      }
-    }
-    cover({ edge: p.edge, below, above });
+    const inBed = up < 0.9, now = inBed ? "" : p.edge.toFixed(3);
+    if (!inBed && now === laid) return;
+    laid = now;
+    const x = p.x - bed.position.x, z = p.z - BED.z, cos = Math.cos(p.yaw), sin = Math.sin(p.yaw);
+    const spot = (v) => [v[0] * cos + v[2] * sin + x, v[1], v[2] * cos - v[0] * sin + z];
+    const limb = (a, b, ra, rb) => [...spot(a), ...spot(b), ra, rb];
+    cover({
+      edge: p.edge,
+      body: inBed ? him.outline(x, z, p.yaw) : [],
+      arms: inBed ? him.joints().flatMap((s) => [limb(s.shoulder, s.elbow, 0.12, 0.115), limb(s.elbow, s.wrist, 0.115, 0.085), limb(s.wrist, s.tip, 0.06, 0.04)]) : [],
+    });
   }
 
   function light(now) {

@@ -1,5 +1,5 @@
 import sys; sys.path.insert(0,'.')
-from cloth import *
+from hood import *
 fresh(); body,=load('body1'); B=get(body.data)
 j=J['J']; NECK=(Vector((0,0,1.432)),Vector((0,-.35,1)))
 up,fo,ha=[np.array(j[k]) for k in('upper','fore','hand')]; L1=np.linalg.norm(fo-up); L=L1+np.linalg.norm(ha-fo); ax=(ha-fo)/np.linalg.norm(ha-fo)
@@ -45,12 +45,13 @@ for l in B_loops:
 near=net.smooth((kind>0)[:,None]*1.,3)[:,0]
 end=net.smooth(G,4,.4,mask=(kind==0)*1.)
 Dm=D.copy(); Dm[:,0]*=side
-start=end+Dm*(arm*.085*step(.08,L-RIB,S))[:,None]; start[:,2]-=(1-arm)*.06*step(1.22,HEM,z)
+start=end+Dm*(arm*.060*step(.08,L-RIB,S))[:,None]; start[:,2]-=(1-arm)*.06*step(1.22,HEM,z)
 out=simulate(o,fill,start,end,np.where(kind>0,1.0,0),frames=44,move=26,bending_stiffness=2.2,mass=.35,tension_stiffness=18,compression_stiffness=12)
-out=net.smooth(out,2,.35,mask=(kind==0)*1.); put(me,out)
+out=net.smooth(out,2,.35,mask=(kind==0)*1.)
+out=net.smooth(out,24,.5,mask=(kind==0)*arm*step(L-RIB-.075,L-RIB-.02,S)); put(me,out)  # gathered evenly into the cuffs
 parts=[o]
 # ribbed bands, knitted in real ridges
-def band(name,ring,to,n,ribs,amp,rows=(0,.12,.5,.88,1,1.0,.86),depth=(0,1,1.15,1,.35,-1.6,-2.2)):
+def band(name,ring,to,n,ribs,amp,rows=(-.08,.07,.17,.5,.88,1,1.0,.86),depth=(-2.2,-1.6,1,1.15,1,.35,-1.6,-2.2)):
     R0=resample(ring,n); c0=R0.mean(0); out_=R0-c0; out_/=np.linalg.norm(out_,axis=1)[:,None]
     tri=np.sin(np.arange(n)/n*ribs*2*np.pi); G=np.zeros((n,len(rows),3))
     for k,(t,d) in enumerate(zip(rows,depth)):
@@ -66,23 +67,8 @@ for l in B_loops:
             c=R0.mean(0); q=R0-c; return c+q*(1-.10*t)+a*(RIB*t-.004)
         parts.append(band('cuff',r,to,144,36,.0011))
 for p in parts[1:]: weights_from(p,body)
-# the hood: a bag hanging open from the neckline, dropped onto his back
-nl=[l for l in B_loops if kind[l[0]]==1][0]; ring=out[nl]; c=ring.mean(0); ang=np.arctan2(ring[:,0],-(ring[:,1]-c[1])); i=np.argsort(ang); ring=ring[i]; ang=ang[i]
-U,Vn=120,24; phi=np.linspace(-np.pi,np.pi,U,endpoint=False); A0=np.stack([np.interp(phi,np.r_[ang-2*np.pi,ang,ang+2*np.pi],np.tile(ring[:,d],3)) for d in range(3)],1)
-back=.5-.5*np.cos(phi); b3=back**1.6; outd=np.stack([np.sin(phi),-np.cos(phi),0*phi],1)
-v=np.linspace(0,1,Vn); H=np.zeros((U,Vn,3))
-for u in range(U):
-    b=back[u]; k=b3[u]
-    pts=np.array([[0,0],[.016+.02*k,.010-.03*k],[.030+.050*k,.012-.15*k],[.040+.085*k,.022-.12*k],[.038+.10*k,.040+.0*k],[.024+.085*k,.058+.02*k]])
-    d=np.r_[0,np.cumsum(np.linalg.norm(np.diff(pts,axis=0),axis=1))]; d/=d[-1]
-    r=np.interp(v,d,pts[:,0]); h=np.interp(v,d,pts[:,1]); H[u]=A0[u]+outd[u]*r[:,None]+np.array([0,0,1])*h[:,None]
-hood=grid('hood',H); hn=Net(hood.data); Hs=hn.smooth(H.reshape(-1,3),6,.5,mask=(np.tile(np.arange(Vn),U)>0)*1.)
-o.modifiers.new('c','COLLISION'); o.collision.thickness_outer=.003; o.collision.thickness_inner=.01; o.collision.cloth_friction=10
-pinh=(np.tile(np.arange(Vn),U)<2)*1.; pinh=np.maximum(pinh,np.repeat(step(.30,.08,back),Vn)*.9)
-hs=simulate(hood,o,Hs,Hs,pinh,frames=36,move=2,bending_stiffness=14,mass=.35,tension_stiffness=25,compression_stiffness=20,gap=.003,sgap=.0015)
-hs=hn.smooth(hs,2,.35,mask=1-pinh)
-o.modifiers.clear()
-m=hood.modifiers.new('s','SOLIDIFY'); m.thickness=.006; m.offset=0; m.use_rim=True; bpy.context.view_layer.objects.active=hood; bpy.ops.object.modifier_apply(modifier='s'); bpy.ops.object.select_all(action='DESELECT')
+# the hood, down
+nl=[l for l in B_loops if kind[l[0]]==1][0]; hood=make_hood(o,out[nl])
 weights_from(hood,o); parts.append(hood)
 # the pocket, and the cords
 T=tree(o); TH=tree(o,hood)
