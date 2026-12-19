@@ -12,6 +12,33 @@ export const metadata: Metadata = {
   openGraph: { url: "/", title: site.title, description: site.description },
 };
 
+/* A refresh starts the day again. The browser is told not to put the page back
+   where it was, and sent back up if it does so anyway; this runs while the HTML
+   is read, so neither is seen. Coming back from another page still returns to
+   the same spot. */
+const START_OVER = `(function () {
+  var nav = performance.getEntriesByType("navigation")[0];
+  if (!nav || nav.type !== "reload") return;
+  history.scrollRestoration = "manual";
+  if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+  var hands = ["wheel", "touchstart", "keydown", "pointerdown"], done = false;
+  var top = function () {
+    if (!done && scrollY) scrollTo({ top: 0, behavior: "instant" });
+  };
+  var stop = function () {
+    done = true;
+    removeEventListener("scroll", top);
+  };
+  var back = function () {
+    stop();
+    history.scrollRestoration = "auto";
+    hands.forEach(function (type) { removeEventListener(type, back, true); });
+  };
+  addEventListener("scroll", top);
+  addEventListener("load", function () { setTimeout(stop, 600); });
+  hands.forEach(function (type) { addEventListener(type, back, { capture: true, passive: true }); });
+})()`;
+
 export default function HomePage() {
   const profilePage = {
     "@type": "ProfilePage",
@@ -26,6 +53,7 @@ export default function HomePage() {
   return (
     <>
       <JsonLd data={[profilePage, personSchema(), websiteSchema()]} />
+      <script dangerouslySetInnerHTML={{ __html: START_OVER }} />
       <main id="main">
         <Studio studies={studies} />
       </main>
