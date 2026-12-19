@@ -4,7 +4,7 @@
    --sky and data-sky as night turns to day and back.
    ============================================================ */
 .studio { --sky: var(--night); background: var(--sky); color: var(--ink-2); transition: background-color .5s; }
-.s-track { position: relative; height: 720vh; }
+.s-track { position: relative; height: calc(var(--days) * 620vh + 100svh - 68px); }
 .s-pin { position: sticky; top: 68px; height: calc(100svh - 68px); min-height: 520px; overflow: hidden; }
 .s-stage { position: absolute; inset: 0; cursor: grab; touch-action: pan-y; user-select: none; }
 .s-stage:active { cursor: grabbing; }
@@ -19,6 +19,10 @@
 }
 .s-line { margin-top: 18px; font-size: 18px; max-width: 42ch; }
 .s-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.s-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-left: 10px; font-size: 15px; font-weight: 500; }
+.s-links a { padding: 8px 0; color: var(--graphite); transition: color .35s; }
+.s-links a:hover { color: var(--jade); }
+.s-links .s-narrow { display: none; }
 .s-builds-title { margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--rule); font-size: 15px; font-weight: 600; color: var(--ink); }
 .s-builds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; margin-top: 6px; list-style: none; }
 .s-builds a { display: block; padding: 7px 0; font-size: 15px; color: var(--graphite); transition: color .2s; }
@@ -43,10 +47,15 @@
   .studio[data-sky="night"] :is(.s-title, .s-clock, .s-builds-title) { color: #fff; }
   .studio[data-sky="night"] .s-line { color: #c9d6ce; }
   .studio[data-sky="night"] .s-time, .studio[data-sky="night"] .s-builds a { color: var(--night-muted); }
-  .studio[data-sky="night"] .s-builds a:hover { color: #fff; }
+  .studio[data-sky="night"] .s-links a { color: #c9d6ce; }
+  .studio[data-sky="night"] :is(.s-builds, .s-links) a:hover { color: #fff; }
   .studio[data-sky="night"] .s-builds-title { border-color: var(--night-rule); }
   .studio[data-sky="night"] .btn-ghost { background: transparent; border-color: #4a6256; color: #fff; }
   .studio[data-sky="night"] .btn-primary { background: var(--signal); color: var(--night); box-shadow: none; }
+
+  /* The day loops, so the page has no end: no footer, no scrollbar. */
+  html:has(.studio:not(.is-still)) { scrollbar-width: none; }
+  body:has(.studio:not(.is-still)) .site-foot { display: none; }
 
   body:has(.studio[data-sky="night"]) { background: var(--night); }
   body:has(.studio[data-sky="night"]) .nav { background: rgba(13,27,20,.97); }
@@ -64,8 +73,10 @@
   .s-title { font-size: clamp(30px, 8.2vw, 44px); }
   .s-line { margin-top: 12px; font-size: 16px; line-height: 1.5; }
   .s-actions { margin-top: 16px; }
+  .s-links { flex-basis: 100%; margin-left: 0; }
+  .s-links .s-narrow { display: inline; }
   .s-beside { display: none; }
-  .s-below { display: block; padding-bottom: 40px; }
+  .is-still .s-below { display: block; padding-bottom: 40px; }
   .s-below .s-builds-title { margin-top: 24px; }
   .s-time { left: var(--gutter); bottom: 14px; font-size: 14px; gap: 10px; flex-wrap: wrap; }
 }
@@ -84,3 +95,5 @@
   .s-pin { position: relative; top: 0; }
   .s-time { display: none; }
 }
+@media (prefers-reduced-motion: reduce) and (max-width: 900px) { .s-below { display: block; padding-bottom: 40px; } }
+@media (scripting: none) { .s-track { height: auto; } .s-pin { position: relative; top: 0; } }

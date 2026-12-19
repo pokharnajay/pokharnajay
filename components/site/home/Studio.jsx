@@ -2,7 +2,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { prefersReducedMotion } from "@/lib/motion";
 import { site } from "@/lib/site";
+import { loopScroll } from "./loopScroll";
 
 const SHORT = {
   "ai-lead-scoring-airtable": "AI lead scoring",
@@ -12,6 +14,8 @@ const SHORT = {
   "make-com-airtable-automation-system": "Invoicing on Make",
   "ai-call-outcome-tagging-zapier": "Call outcome tagging",
 };
+
+const DAYS = 4; // identical days on the track; the page loops over them
 
 /* What the line under the scene says, from each point of the day on. */
 const CAPTIONS = [
@@ -48,7 +52,7 @@ export default function Studio({ studies }) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    let dispose = null, gone = false;
+    let dispose = null, gone = false, unloop = null;
     const root = section.current;
 
     /* The page's own light follows the scene's. Written straight to the DOM:
@@ -64,12 +68,14 @@ export default function Studio({ studies }) {
       if (clock.current.textContent !== time) clock.current.textContent = time;
       const line = CAPTIONS.findLast(([from]) => p >= from)[1];
       if (caption.current.textContent !== line) caption.current.textContent = line;
-      root.dataset.started = p > 0.01;
+      if (p > 0.01) root.dataset.started = true;
     };
 
     import("./devScene")
       .then(({ createDevScene }) => {
-        if (!gone) dispose = createDevScene(stage.current, { track: track.current, copy: copy.current, onDay });
+        if (gone) return;
+        dispose = createDevScene(stage.current, { track: track.current, days: DAYS, copy: copy.current, onDay });
+        if (!prefersReducedMotion()) unloop = loopScroll(track.current, stage.current.parentElement, DAYS);
       })
       .catch((error) => {
         console.error("3D scene failed", error);
@@ -77,13 +83,14 @@ export default function Studio({ studies }) {
       });
     return () => {
       gone = true;
+      if (unloop) unloop();
       if (dispose) dispose();
     };
   }, []);
 
   return (
     <section className={failed ? "studio is-still" : "studio"} id="top" data-sky={failed ? "day" : "night"} ref={section}>
-      <div className="s-track" ref={track}>
+      <div className="s-track" ref={track} style={{ "--days": DAYS }}>
         <div className="s-pin" data-pinned>
           <div
             className="s-stage"
@@ -102,6 +109,11 @@ export default function Studio({ studies }) {
               <div className="s-actions" id="contact">
                 <a href={`mailto:${site.email}`} className="btn btn-primary">Email me</a>
                 <a href={site.resume} className="btn btn-ghost">Resume</a>
+                <nav className="s-links" aria-label="Elsewhere">
+                  <Link href="/work" className="s-narrow">Case studies</Link>
+                  <a href={site.links.github} target="_blank" rel="noreferrer">GitHub</a>
+                  <a href={site.links.linkedin} target="_blank" rel="noreferrer">LinkedIn</a>
+                </nav>
               </div>
               <Builds studies={studies} className="s-beside" />
             </div>

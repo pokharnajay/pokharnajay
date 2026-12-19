@@ -21,7 +21,7 @@ const C = {
   white: 0xf6f8f7, jeans: 0x3d5268, metal: 0x2a3630, coffee: 0x4a2b18,
 };
 
-export function createDevScene(host, { track, copy, onDay }) {
+export function createDevScene(host, { track, days, copy, onDay }) {
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
@@ -423,11 +423,12 @@ export function createDevScene(host, { track, copy, onDay }) {
   window.addEventListener("pointercancel", onUp);
   host.addEventListener("pointerdown", onDown);
 
-  /* how far through the day the page has scrolled */
+  /* how far through the day the page has scrolled; the track holds several
+     identical days, so only the part after the point counts */
   const progress = () => {
     if (reduce) return 0.49; // at the desk, in daylight
     const r = track.getBoundingClientRect(), top = host.getBoundingClientRect();
-    return Math.max(0, Math.min(1, (top.top - r.top) / Math.max(1, r.height - top.height)));
+    return (Math.max(0, top.top - r.top) / Math.max(1, (r.height - top.height) / days)) % 1;
   };
 
   /* his slides wait by the bed until he stands in them */
@@ -569,10 +570,11 @@ export function createDevScene(host, { track, copy, onDay }) {
     const now = performance.now();
     want = progress();
     /* glide to where the page is; idle at 30 fps */
-    const moving = drag !== null || Math.abs(want - shown) > 0.00005;
+    let gap = want - shown;
+    gap -= Math.round(gap); // the short way round midnight
+    const moving = drag !== null || Math.abs(gap) > 0.00005;
     if (moving || now - drawn > 30) {
-      shown += (want - shown) * (1 - Math.exp(-(now - before) / 110));
-      if (Math.abs(want - shown) < 0.00005) shown = want;
+      shown = Math.abs(gap) < 0.00005 ? want : (shown + gap * (1 - Math.exp(-(now - before) / 110)) + 1) % 1;
       if (drag === null && moving) spin *= Math.exp(-(now - before) / 400); // scrolling squares it up again
       before = drawn = now;
       last = (now - t0) / 1000;
