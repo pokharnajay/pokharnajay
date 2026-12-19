@@ -9,7 +9,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 const C = {
   skin: 0xe8bc9e, hoodie: 0x18201c, hoodieDark: 0x0f1612,
   ink: 0x0d1b14, green: 0x12b76a, jade: 0x087443, wash: 0xdcefe4,
-  white: 0xf6f8f7, metal: 0x2a3630, coffee: 0x4a2b18,
+  white: 0xf6f8f7, jeans: 0x3d5268, metal: 0x2a3630, coffee: 0x4a2b18,
 };
 
 export function createDevScene(host) {
@@ -61,7 +61,17 @@ export function createDevScene(host) {
   add(world, box(0.7, 0.34, 0.2, 0.1), C.hoodieDark, 0, 2.6, -0.55);
   add(world, box(1.3, 0.18, 1, 0.08), C.metal, 0, 0.82, -0.1);
   add(world, cyl(0.09, 0.09, 0.75), C.ink, 0, 0.42, -0.1);
-  add(world, cyl(0.6, 0.65, 0.09), C.ink, 0, 0.06, -0.1);
+  add(world, cyl(0.5, 0.55, 0.09), C.ink, 0, 0.06, -0.1);
+
+  /* ----- legs and sneakers ----- */
+  add(world, box(0.82, 0.3, 0.55, 0.14), C.jeans, 0, 0.98, -0.02);
+  for (const s of [-1, 1]) {
+    const hip = V(0.24 * s, 0.98, 0.02), knee = V(0.42 * s, 0.98, 0.72), ankle = V(0.45 * s, 0.22, 0.82);
+    limb(world, hip, knee, 0.17, mat(C.jeans));
+    limb(world, knee, ankle, 0.135, mat(C.jeans));
+    add(world, box(0.27, 0.16, 0.46, 0.08), C.white, 0.45 * s, 0.13, 0.94);
+    add(world, box(0.29, 0.06, 0.48, 0.03), C.green, 0.45 * s, 0.04, 0.94);
+  }
 
   /* ----- body ----- */
   const person = new THREE.Group();
