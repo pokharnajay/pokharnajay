@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import "./home.css";
-import Studio from "@/components/site/home/Studio";
-import { opening } from "@/components/site/home/devView";
+import Story from "@/components/site/home/Story";
+import Below from "@/components/site/home/Below";
 import HomeEffects from "@/components/site/home/HomeEffects";
 import { JsonLd, PERSON_ID, WEBSITE_ID, personSchema, websiteSchema } from "@/lib/jsonld";
 import { SITE_URL, site } from "@/lib/site";
@@ -50,13 +50,18 @@ export default function HomePage() {
     mainEntity: { "@id": PERSON_ID },
     inLanguage: "en",
   };
-  const studies = getCaseStudies().map((c) => ({ slug: c.slug, title: c.title }));
+  const studies = getCaseStudies().map((c) => ({ slug: c.slug, title: c.title, clientType: c.clientType }));
   return (
     <>
       <JsonLd data={[profilePage, personSchema(), websiteSchema()]} />
+      {["dawn", "wake"].flatMap((name) => [
+        <link key={name} rel="preload" as="fetch" href={`/story/v1/${name}.webp`} crossOrigin="anonymous" media="(min-width: 600px) and (min-height: 600px)" />,
+        <link key={`${name}-s`} rel="preload" as="fetch" href={`/story/v1/${name}-s.webp`} crossOrigin="anonymous" media="(max-width: 599.9px), (max-height: 599.9px)" />,
+      ])}
       <script dangerouslySetInnerHTML={{ __html: START_OVER }} />
       <main id="main">
-        <Studio studies={studies} opening={<script dangerouslySetInnerHTML={{ __html: opening() }} />} />
+        <Story />
+        <Below studies={studies} />
       </main>
       <HomeEffects />
     </>

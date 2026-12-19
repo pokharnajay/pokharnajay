@@ -22,8 +22,9 @@ export default function AnimatedFavicon() {
     const PERIOD = 2200;
     const cx = 48, cy = 48;
 
-    const draw = (t) => {
-      const p = (t % PERIOD) / PERIOD;
+    const STEPS = PERIOD / 40, made = []; // one breath, each picture of it encoded once
+    const picture = (i) => {
+      const p = i / STEPS;
       // One continuous sine drives everything: no resets, so no jumps.
       const breathe = 0.5 - 0.5 * Math.cos(p * Math.PI * 2);
       ctx.clearRect(0, 0, S, S);
@@ -55,8 +56,11 @@ export default function AnimatedFavicon() {
       ctx.beginPath();
       ctx.arc(cx, cy, 9 + breathe * 2, 0, Math.PI * 2);
       ctx.fill();
-      const url = canvas.toDataURL("image/png");
-      // Re-query each frame: Next can swap head tags on navigation.
+      return canvas.toDataURL("image/png");
+    };
+    const show = (i) => {
+      const url = (made[i] ||= picture(i));
+      // Re-query each time: Next can swap head tags on navigation.
       for (const l of document.querySelectorAll(SELECTOR)) {
         if (l.getAttribute("type") !== "image/png") l.setAttribute("type", "image/png");
         l.setAttribute("href", url);
@@ -64,11 +68,18 @@ export default function AnimatedFavicon() {
     };
 
     const t0 = performance.now();
-    // ~25 fps; background tabs get throttled anyway.
-    const id = window.setInterval(() => draw(performance.now() - t0), 40);
-    draw(0);
+    // ~25 fps, and it holds still while the page moves: the page needs the time.
+    let moved = -1000;
+    const moving = () => { moved = performance.now(); };
+    const id = window.setInterval(() => {
+      const now = performance.now();
+      if (!document.hidden && now - moved > 250) show(Math.floor(((now - t0) % PERIOD) / 40) % STEPS);
+    }, 40);
+    show(0);
+    window.addEventListener("scroll", moving, { passive: true });
     return () => {
       clearInterval(id);
+      window.removeEventListener("scroll", moving);
       for (const [l, href, type] of original) {
         if (href) l.setAttribute("href", href);
         if (type) l.setAttribute("type", type);

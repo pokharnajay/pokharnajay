@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { useReveal } from "@/lib/motion";
+import { glideTo, useReveal } from "@/lib/motion";
 
 /* Small client islands for /work and /writing pages. Everything here is an
    enhancement: the server HTML is complete and readable without JS. */
@@ -252,8 +252,7 @@ export function BackToTop() {
     };
   }, []);
   const toTop = () => {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+    glideTo(0);
     (document.getElementById("main") as HTMLElement | null)?.focus({ preventScroll: true });
   };
   return (

@@ -3,8 +3,7 @@ import { useEffect } from "react";
 import { PENDING_SECTION_KEY, smoothScrollToId, useReveal } from "@/lib/motion";
 
 /* Homepage-only behaviour: smooth in-page anchor routing that clears the
-   sticky nav, and scroll reveals. Wheel scrolling stays native: it runs off
-   the main thread, so the 3D scene can't stall it. */
+   sticky nav, and scroll reveals. The wheel's glide is in ../Glide.jsx. */
 export default function HomeEffects() {
   useReveal();
 
